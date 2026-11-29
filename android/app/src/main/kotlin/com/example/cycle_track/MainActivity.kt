@@ -31,6 +31,7 @@ class MainActivity : FlutterActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingPermissionCheck: (() -> Boolean)? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -40,6 +41,8 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "checkPermissions" -> result.success(hasLocationPermission())
                     "requestPermissions" -> handleRequestPermissions(result)
+                    "checkNotificationPermission" -> result.success(hasNotificationPermission())
+                    "requestNotificationPermission" -> handleRequestNotificationPermission(result)
                     "isGpsEnabled" -> result.success(isGpsProviderEnabled())
                     "openLocationSettings" -> {
                         val opened = openSettingsWithFallback(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
@@ -146,14 +149,20 @@ class MainActivity : FlutterActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == PERMISSION_REQUEST_CODE) {
             val pending = pendingPermissionResult
+            val check = pendingPermissionCheck
             pendingPermissionResult = null
-            pending?.success(hasLocationPermission())
+            pendingPermissionCheck = null
+            pending?.success(check?.invoke() ?: hasLocationPermission())
         }
     }
 
     private fun shareGpxFile(fileName: String, content: String) {
         val dir = File(cacheDir, "gpx").apply { mkdirs() }
-        val file = File(dir, fileName)
+        val safeName = File(fileName).name.ifBlank { "ride.gpx" }
+        val file = File(dir, safeName)
+        if (!file.canonicalPath.startsWith(dir.canonicalPath + File.separator)) {
+            throw SecurityException("Invalid GPX file name.")
+        }
         file.writeText(content)
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -187,6 +196,14 @@ class MainActivity : FlutterActivity() {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    private fun hasNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     private fun isGpsProviderEnabled(): Boolean {
         val manager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         return manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
@@ -203,6 +220,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         pendingPermissionResult = result
+        pendingPermissionCheck = ::hasLocationPermission
         val permissions = mutableListOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -213,6 +231,24 @@ class MainActivity : FlutterActivity() {
         ActivityCompat.requestPermissions(
             this,
             permissions.toTypedArray(),
+            PERMISSION_REQUEST_CODE,
+        )
+    }
+
+    private fun handleRequestNotificationPermission(result: MethodChannel.Result) {
+        if (hasNotificationPermission() || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            result.success(true)
+            return
+        }
+        if (pendingPermissionResult != null) {
+            result.error("IN_PROGRESS", "Permission request already in progress.", null)
+            return
+        }
+        pendingPermissionResult = result
+        pendingPermissionCheck = ::hasNotificationPermission
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
             PERMISSION_REQUEST_CODE,
         )
     }

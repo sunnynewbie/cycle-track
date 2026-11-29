@@ -15,6 +15,11 @@ class LocationReadinessException implements Exception {
 /// Contract for native GPS tracking, OS settings, and local ride persistence.
 abstract class RideRepository {
   Future<bool> ensureLocationReady();
+  Future<bool> checkLocationPermission();
+  Future<bool> requestLocationPermission();
+  Future<bool> checkNotificationPermission();
+  Future<bool> requestNotificationPermission();
+  Future<bool> isGpsEnabled();
   Future<void> openLocationSettings();
   Future<void> openAppSettings();
   Future<void> startTracking();

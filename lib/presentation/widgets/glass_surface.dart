@@ -127,6 +127,7 @@ class GlassAmbientBackground extends StatelessWidget {
             ),
           ),
           LiquidGlassLayer(
+            useBackdropGroup: BackdropGroup.of(context) != null,
             settings: LiquidGlassSettings.ios27Regular(brightness: brightness),
             child: child,
           ),

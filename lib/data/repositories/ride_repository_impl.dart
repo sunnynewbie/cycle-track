@@ -38,6 +38,22 @@ class RideRepositoryImpl implements RideRepository {
   }
 
   @override
+  Future<bool> checkLocationPermission() => _channel.checkPermissions();
+
+  @override
+  Future<bool> requestLocationPermission() => _channel.requestPermissions();
+
+  @override
+  Future<bool> checkNotificationPermission() => _channel.checkNotificationPermission();
+
+  @override
+  Future<bool> requestNotificationPermission() =>
+      _channel.requestNotificationPermission();
+
+  @override
+  Future<bool> isGpsEnabled() => _channel.isGpsEnabled();
+
+  @override
   Future<void> openLocationSettings() => _channel.openLocationSettings();
 
   @override

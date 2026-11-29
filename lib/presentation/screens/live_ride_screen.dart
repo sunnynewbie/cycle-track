@@ -35,54 +35,55 @@ class LiveRideScreen extends StatelessWidget {
           TextDirection.ltr,
         );
       },
-      child: CupertinoPageScaffold(
-        backgroundColor: CupertinoColors.transparent,
-        child: GlassAmbientBackground(
-          child: CustomScrollView(
-            slivers: [
-              CupertinoSliverNavigationBar(
-                backgroundColor: navGlassColor,
-                border: null,
-                largeTitle: const Text('Ride'),
-                trailing: BlocSelector<RideBloc, RideState, bool>(
-                  selector: (state) => state.isMetric,
-                  builder: (context, isMetric) {
-                    return Semantics(
-                      label: 'Distance and speed units, currently ${isMetric ? "kilometers" : "miles"}',
-                      child: GlassSurface(
-                        borderRadius: 999,
-                        padding: const EdgeInsets.all(3),
-                        interactive: true,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _GlassSegment(
-                              label: 'km',
-                              selected: isMetric,
-                              onTap: () {
-                                if (!isMetric) {
-                                  HapticFeedback.selectionClick();
-                                  context.read<RideBloc>().add(const RideUnitsToggled());
-                                }
-                              },
-                            ),
-                            _GlassSegment(
-                              label: 'mi',
-                              selected: !isMetric,
-                              onTap: () {
-                                if (isMetric) {
-                                  HapticFeedback.selectionClick();
-                                  context.read<RideBloc>().add(const RideUnitsToggled());
-                                }
-                              },
-                            ),
-                          ],
+      child: BlocSelector<RideBloc, RideState, bool>(
+        selector: (state) => state.isFullScreen,
+        builder: (context, isFullScreen) {
+          if (isFullScreen) {
+            return _FullScreenCockpit(onFinish: () => _confirmFinish(context));
+          }
+          return CupertinoPageScaffold(
+            backgroundColor: CupertinoColors.transparent,
+            child: GlassAmbientBackground(
+              child: CustomScrollView(
+                slivers: [
+                  CupertinoSliverNavigationBar(
+                    backgroundColor: navGlassColor,
+                    border: null,
+                    largeTitle: const Text('Ride'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        BlocSelector<RideBloc, RideState, bool>(
+                          selector: (state) => state.isMetric,
+                          builder: (context, isMetric) => _UnitTogglePill(
+                            isMetric: isMetric,
+                            onToggle: () {
+                              HapticFeedback.selectionClick();
+                              context.read<RideBloc>().add(const RideUnitsToggled());
+                            },
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                ),
-              ),
+                        const SizedBox(width: 8),
+                        Semantics(
+                          label: 'Enter full screen GPS mode',
+                          button: true,
+                          child: GlassSurface(
+                            borderRadius: 999,
+                            interactive: true,
+                            child: CupertinoButton(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(34, 34),
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                context.read<RideBloc>().add(const RideFullScreenToggled());
+                              },
+                              child: const Icon(CupertinoIcons.fullscreen, size: 17),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
                 sliver: SliverList(
@@ -260,6 +261,8 @@ class LiveRideScreen extends StatelessWidget {
             ],
           ),
         ),
+      );
+        },
       ),
     );
   }
@@ -583,6 +586,196 @@ class _GlassActionButton extends StatelessWidget {
                 fontSize: 17,
                 fontWeight: FontWeight.w600,
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UnitTogglePill extends StatelessWidget {
+  const _UnitTogglePill({required this.isMetric, required this.onToggle});
+
+  final bool isMetric;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Distance and speed units, currently ${isMetric ? "kilometers" : "miles"}',
+      child: GlassSurface(
+        borderRadius: 999,
+        padding: const EdgeInsets.all(3),
+        interactive: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _GlassSegment(
+              label: 'km',
+              selected: isMetric,
+              onTap: () {
+                if (!isMetric) onToggle();
+              },
+            ),
+            _GlassSegment(
+              label: 'mi',
+              selected: !isMetric,
+              onTap: () {
+                if (isMetric) onToggle();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FullScreenCockpit extends StatelessWidget {
+  const _FullScreenCockpit({required this.onFinish});
+
+  final VoidCallback onFinish;
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoPageScaffold(
+      backgroundColor: CupertinoColors.transparent,
+      child: GlassAmbientBackground(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    BlocSelector<RideBloc, RideState, bool>(
+                      selector: (state) => state.isMetric,
+                      builder: (context, isMetric) => _UnitTogglePill(
+                        isMetric: isMetric,
+                        onToggle: () {
+                          HapticFeedback.selectionClick();
+                          context.read<RideBloc>().add(const RideUnitsToggled());
+                        },
+                      ),
+                    ),
+                    Semantics(
+                      label: 'Exit full screen GPS mode',
+                      button: true,
+                      child: GlassSurface(
+                        borderRadius: 999,
+                        interactive: true,
+                        child: CupertinoButton(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          minimumSize: const Size(44, 36),
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            context.read<RideBloc>().add(const RideFullScreenToggled());
+                          },
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(CupertinoIcons.fullscreen_exit, size: 16),
+                              SizedBox(width: 6),
+                              Text('Exit', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                BlocSelector<
+                  RideBloc,
+                  RideState,
+                  ({RideStatus status, double speedMps, double? accuracy, bool isMetric})
+                >(
+                  selector: (state) => (
+                    status: state.status,
+                    speedMps: state.currentSpeedMps,
+                    accuracy: state.lastAccuracyMeters,
+                    isMetric: state.isMetric,
+                  ),
+                  builder: (context, data) => _SpeedHeroCard(
+                    status: data.status,
+                    speedMps: data.speedMps,
+                    accuracyMeters: data.accuracy,
+                    isMetric: data.isMetric,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: BlocSelector<
+                        RideBloc,
+                        RideState,
+                        ({double distanceMeters, bool isMetric})
+                      >(
+                        selector: (state) => (
+                          distanceMeters: state.distanceMeters,
+                          isMetric: state.isMetric,
+                        ),
+                        builder: (context, data) => _MetricTile(
+                          icon: CupertinoIcons.map_pin_ellipse,
+                          iconColor: CupertinoColors.systemBlue,
+                          label: 'Distance',
+                          value: RideUnits.distanceValue(
+                            data.distanceMeters,
+                            isMetric: data.isMetric,
+                          ),
+                          unit: RideUnits.distanceUnit(isMetric: data.isMetric),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: BlocSelector<RideBloc, RideState, Duration>(
+                        selector: (state) => state.elapsedDuration,
+                        builder: (context, duration) => _MetricTile(
+                          icon: CupertinoIcons.timer,
+                          iconColor: CupertinoColors.systemIndigo,
+                          label: 'Duration',
+                          value: RideUnits.formatDuration(duration),
+                          unit: '',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: BlocSelector<RideBloc, RideState, List<TrackPoint>>(
+                    selector: (state) => state.points,
+                    builder: (context, points) => RouteCanvas(
+                      points: points,
+                      height: double.infinity,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                BlocSelector<RideBloc, RideState, RideStatus>(
+                  selector: (state) => state.status,
+                  builder: (context, status) => _RideControls(
+                    status: status,
+                    onStart: () {
+                      HapticFeedback.mediumImpact();
+                      context.read<RideBloc>().add(const RideStarted());
+                    },
+                    onPause: () {
+                      HapticFeedback.lightImpact();
+                      context.read<RideBloc>().add(const RidePaused());
+                    },
+                    onResume: () {
+                      HapticFeedback.mediumImpact();
+                      context.read<RideBloc>().add(const RideResumed());
+                    },
+                    onFinish: onFinish,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

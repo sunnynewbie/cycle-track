@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle outer speedometer arc -->
+    <path
+        android:pathData="M31,70 A28,28 0 1,1 77,70"
+        android:strokeColor="#66FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.5" />
+    <!-- Bicycle rear wheel -->
+    <path
+        android:pathData="M36,64m-10,0a10,10 0 1,1 20,0a10,10 0 1,1 -20,0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.6" />
+    <!-- Bicycle front wheel -->
+    <path
+        android:pathData="M72,64m-10,0a10,10 0 1,1 20,0a10,10 0 1,1 -20,0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.6" />
+    <!-- Bicycle frame -->
+    <path
+        android:pathData="M36,64 L50,48 L64,48 L72,64 M50,48 L54,64 L36,64 M54,64 L64,48 M47,44 L53,44 M62,43 L66,43 L64,48"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.5" />
+    <!-- GPS signal dot at top -->
+    <path
+        android:fillColor="#34C759"
+        android:pathData="M54,32m-3.5,0a3.5,3.5 0 1,1 7,0a3.5,3.5 0 1,1 -7,0" />
+</vector>
