@@ -10,6 +10,7 @@ class RideState extends Equatable {
   const RideState({
     this.status = RideStatus.idle,
     this.isMetric = true,
+    this.isFullScreen = false,
     this.points = const [],
     this.distanceMeters = 0.0,
     this.elapsedDuration = Duration.zero,
@@ -24,6 +25,7 @@ class RideState extends Equatable {
 
   final RideStatus status;
   final bool isMetric;
+  final bool isFullScreen;
   final List<TrackPoint> points;
   final double distanceMeters;
   final Duration elapsedDuration;
@@ -44,6 +46,7 @@ class RideState extends Equatable {
   RideState copyWith({
     RideStatus? status,
     bool? isMetric,
+    bool? isFullScreen,
     List<TrackPoint>? points,
     double? distanceMeters,
     Duration? elapsedDuration,
@@ -61,6 +64,7 @@ class RideState extends Equatable {
     return RideState(
       status: status ?? this.status,
       isMetric: isMetric ?? this.isMetric,
+      isFullScreen: isFullScreen ?? this.isFullScreen,
       points: points ?? this.points,
       distanceMeters: distanceMeters ?? this.distanceMeters,
       elapsedDuration: elapsedDuration ?? this.elapsedDuration,
@@ -80,6 +84,7 @@ class RideState extends Equatable {
   List<Object?> get props => [
         status,
         isMetric,
+        isFullScreen,
         points,
         distanceMeters,
         elapsedDuration,
