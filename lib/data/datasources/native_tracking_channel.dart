@@ -29,6 +29,26 @@ class NativeTrackingChannel {
     }
   }
 
+  Future<bool> checkNotificationPermission() async {
+    try {
+      return await _method.invokeMethod<bool>('checkNotificationPermission') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> requestNotificationPermission() async {
+    try {
+      return await _method.invokeMethod<bool>('requestNotificationPermission') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   Future<bool> isGpsEnabled() async {
     try {
       return await _method.invokeMethod<bool>('isGpsEnabled') ?? false;
