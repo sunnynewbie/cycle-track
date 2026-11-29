@@ -1,0 +1,118 @@
+import 'package:flutter/services.dart';
+
+import '../../domain/entities/ride.dart';
+
+/// Native platform channel bridge to Android's LocationManager foreground service.
+class NativeTrackingChannel {
+  static const MethodChannel _method = MethodChannel('com.example.cycle_track/tracking');
+  static const EventChannel _events = EventChannel('com.example.cycle_track/location_stream');
+
+  Stream<TrackPoint>? _locationStream;
+
+  Future<bool> checkPermissions() async {
+    try {
+      return await _method.invokeMethod<bool>('checkPermissions') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> requestPermissions() async {
+    try {
+      return await _method.invokeMethod<bool>('requestPermissions') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> isGpsEnabled() async {
+    try {
+      return await _method.invokeMethod<bool>('isGpsEnabled') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<void> openLocationSettings() async {
+    try {
+      await _method.invokeMethod<bool>('openLocationSettings');
+    } catch (_) {
+      // Fallback: ignore if platform settings cannot be opened.
+    }
+  }
+
+  Future<void> openAppSettings() async {
+    try {
+      await _method.invokeMethod<bool>('openAppSettings');
+    } catch (_) {
+      // Fallback: ignore if platform settings cannot be opened.
+    }
+  }
+
+  Future<void> startTracking() async {
+    await _method.invokeMethod<bool>('startTracking');
+  }
+
+  Future<void> pauseTracking() async {
+    try {
+      await _method.invokeMethod<bool>('pauseTracking');
+    } catch (_) {
+      // Non-fatal if service already stopped.
+    }
+  }
+
+  Future<void> resumeTracking() async {
+    try {
+      await _method.invokeMethod<bool>('resumeTracking');
+    } catch (_) {
+      // Non-fatal if service already stopped.
+    }
+  }
+
+  Future<void> stopTracking() async {
+    try {
+      await _method.invokeMethod<bool>('stopTracking');
+    } catch (_) {
+      // Non-fatal if service already stopped.
+    }
+  }
+
+  Future<void> updateNotification(String summary) async {
+    try {
+      await _method.invokeMethod<bool>('updateNotification', {'summary': summary});
+    } catch (_) {
+      // Live notification updates are best-effort and must never interrupt tracking.
+    }
+  }
+
+  Future<void> shareGpx(String fileName, String content) async {
+    await _method.invokeMethod<bool>('shareGpx', {
+      'fileName': fileName,
+      'content': content,
+    });
+  }
+
+  Stream<TrackPoint> get locationStream {
+    _locationStream ??= _events
+        .receiveBroadcastStream()
+        .where((event) => event is Map)
+        .map((event) {
+          final map = event as Map<dynamic, dynamic>;
+          return TrackPoint(
+            lat: (map['lat'] as num).toDouble(),
+            lon: (map['lon'] as num).toDouble(),
+            altitude: (map['altitude'] as num?)?.toDouble() ?? 0.0,
+            speedMps: (map['speedMps'] as num?)?.toDouble() ?? 0.0,
+            accuracy: (map['accuracy'] as num?)?.toDouble() ?? 999.0,
+            timestampMs: (map['timestampMs'] as num).toInt(),
+          );
+        });
+    return _locationStream!;
+  }
+}
