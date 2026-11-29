@@ -37,6 +37,10 @@ final class RideUnitsToggled extends RideEvent {
   const RideUnitsToggled();
 }
 
+final class RideFullScreenToggled extends RideEvent {
+  const RideFullScreenToggled();
+}
+
 final class RideErrorCleared extends RideEvent {
   const RideErrorCleared();
 }

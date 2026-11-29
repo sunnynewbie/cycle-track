@@ -2,22 +2,30 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../domain/entities/ride.dart';
 
-/// Local SQLite datasource for rides and their GPS track points.
+/// Local SQLite datasource with WAL mode, composite indexes, and chunked batches.
 class RideDatabase {
   RideDatabase._();
   static final RideDatabase instance = RideDatabase._();
 
   Database? _db;
+  Future<Database>? _opening;
 
-  Future<Database> get database async {
-    if (_db != null) return _db!;
+  Future<Database> get database {
+    if (_db != null) return Future.value(_db);
+    return _opening ??= _open();
+  }
+
+  Future<Database> _open() async {
     final dbDir = await getDatabasesPath();
     final path = '$dbDir/cycle_track.db';
-    _db = await openDatabase(
+    final db = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
+        await db.execute('PRAGMA journal_mode = WAL');
+        await db.execute('PRAGMA synchronous = NORMAL');
+        await db.execute('PRAGMA temp_store = MEMORY');
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -46,7 +54,10 @@ class RideDatabase {
           )
         ''');
         await db.execute(
-          'CREATE INDEX idx_track_points_ride_id ON track_points (ride_id)',
+          'CREATE INDEX idx_rides_started_at ON rides (started_at_ms DESC)',
+        );
+        await db.execute(
+          'CREATE INDEX idx_track_points_ride_time ON track_points (ride_id, timestamp_ms ASC)',
         );
         await db.execute('''
           CREATE TABLE settings (
@@ -64,9 +75,19 @@ class RideDatabase {
             )
           ''');
         }
+        if (oldVersion < 3) {
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_rides_started_at ON rides (started_at_ms DESC)',
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_track_points_ride_time ON track_points (ride_id, timestamp_ms ASC)',
+          );
+          await db.execute('DROP INDEX IF EXISTS idx_track_points_ride_id');
+        }
       },
     );
-    return _db!;
+    _db = db;
+    return db;
   }
 
   Future<int> insertRide(Ride ride, List<TrackPoint> points) async {
@@ -82,19 +103,25 @@ class RideDatabase {
         'elevation_gain_meters': ride.elevationGainMeters,
       });
       if (points.isNotEmpty) {
-        final batch = txn.batch();
-        for (final p in points) {
-          batch.insert('track_points', {
-            'ride_id': rideId,
-            'lat': p.lat,
-            'lon': p.lon,
-            'altitude': p.altitude,
-            'speed_mps': p.speedMps,
-            'accuracy': p.accuracy,
-            'timestamp_ms': p.timestampMs,
-          });
+        const chunkSize = 500;
+        for (var i = 0; i < points.length; i += chunkSize) {
+          final end =
+              (i + chunkSize < points.length) ? i + chunkSize : points.length;
+          final batch = txn.batch();
+          for (var j = i; j < end; j++) {
+            final p = points[j];
+            batch.insert('track_points', {
+              'ride_id': rideId,
+              'lat': p.lat,
+              'lon': p.lon,
+              'altitude': p.altitude,
+              'speed_mps': p.speedMps,
+              'accuracy': p.accuracy,
+              'timestamp_ms': p.timestampMs,
+            });
+          }
+          await batch.commit(noResult: true);
         }
-        await batch.commit(noResult: true);
       }
       return rideId;
     });
@@ -123,6 +150,14 @@ class RideDatabase {
     final db = await database;
     final rows = await db.query(
       'track_points',
+      columns: const [
+        'lat',
+        'lon',
+        'altitude',
+        'speed_mps',
+        'accuracy',
+        'timestamp_ms',
+      ],
       where: 'ride_id = ?',
       whereArgs: [rideId],
       orderBy: 'timestamp_ms ASC',
@@ -150,7 +185,7 @@ class RideDatabase {
     final db = await database;
     final rows = await db.query(
       'settings',
-      columns: ['value'],
+      columns: const ['value'],
       where: 'key = ?',
       whereArgs: [key],
       limit: 1,

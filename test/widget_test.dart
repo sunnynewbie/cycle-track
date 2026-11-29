@@ -9,6 +9,7 @@ import 'package:cycle_track/main.dart';
 import 'package:cycle_track/presentation/bloc/ride/ride_bloc.dart';
 import 'package:cycle_track/presentation/bloc/ride/ride_event.dart';
 import 'package:cycle_track/presentation/bloc/ride/ride_state.dart';
+import 'package:cycle_track/presentation/widgets/route_canvas.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeRideRepository implements RideRepository {
@@ -19,6 +20,21 @@ class _FakeRideRepository implements RideRepository {
 
   @override
   Future<bool> ensureLocationReady() async => true;
+
+  @override
+  Future<bool> checkLocationPermission() async => true;
+
+  @override
+  Future<bool> requestLocationPermission() async => true;
+
+  @override
+  Future<bool> checkNotificationPermission() async => true;
+
+  @override
+  Future<bool> requestNotificationPermission() async => true;
+
+  @override
+  Future<bool> isGpsEnabled() async => true;
 
   @override
   Future<void> openLocationSettings() async {}
@@ -261,6 +277,50 @@ void main() {
       await bloc.close();
       await repo.dispose();
     });
+
+    test('rejects NaN, out-of-range coordinates, and negative accuracy', () async {
+      final repo = _FakeRideRepository();
+      final bloc = RideBloc(repository: repo);
+
+      bloc.add(const RideStarted());
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      for (final bad in const [
+        TrackPoint(lat: double.nan, lon: 0, altitude: 0, speedMps: 5, accuracy: 5, timestampMs: 1000),
+        TrackPoint(lat: 91.0, lon: 0, altitude: 0, speedMps: 5, accuracy: 5, timestampMs: 2000),
+        TrackPoint(lat: 0, lon: -181.0, altitude: 0, speedMps: 5, accuracy: 5, timestampMs: 3000),
+        TrackPoint(lat: 0, lon: 0, altitude: 0, speedMps: 5, accuracy: -1.0, timestampMs: 4000),
+      ]) {
+        repo.emitPoint(bad);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(bloc.state.points, isEmpty);
+
+      await bloc.close();
+      await repo.dispose();
+    });
+  });
+
+  testWidgets('RouteCanvas renders 1200+ points smoothly with stride sampling', (tester) async {
+    final manyPoints = List.generate(
+      1200,
+      (i) => TrackPoint(
+        lat: 37.77 + i * 0.0001,
+        lon: -122.41 + i * 0.0001,
+        altitude: 10.0,
+        speedMps: 6.0,
+        accuracy: 4.0,
+        timestampMs: 1700000000000 + i * 1000,
+      ),
+    );
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: CupertinoPageScaffold(
+          child: Center(child: RouteCanvas(points: manyPoints)),
+        ),
+      ),
+    );
+    expect(find.byType(RouteCanvas), findsOneWidget);
   });
 
   testWidgets('CycleTrackApp renders Semantics and scales at 2.0x without overflow', (tester) async {
@@ -283,6 +343,44 @@ void main() {
 
     await tester.scrollUntilVisible(find.text('Start Ride'), 200);
     expect(find.text('Start Ride'), findsOneWidget);
+
+    await repo.dispose();
+  });
+
+  testWidgets('LiveRideScreen toggles full-screen GPS mode and hides tab bar', (tester) async {
+    final repo = _FakeRideRepository();
+    await tester.pumpWidget(CycleTrackApp(repository: repo));
+    await tester.pumpAndSettle();
+
+    expect(find.text('History'), findsOneWidget);
+
+    await tester.tap(find.byIcon(CupertinoIcons.fullscreen));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Exit'), findsOneWidget);
+    expect(find.text('History'), findsNothing);
+
+    await tester.tap(find.text('Exit'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('History'), findsOneWidget);
+
+    await repo.dispose();
+  });
+
+  testWidgets('Settings tab displays permission statuses and options', (tester) async {
+    final repo = _FakeRideRepository();
+    await tester.pumpWidget(CycleTrackApp(repository: repo));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Location Access'), findsOneWidget);
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.text('Device GPS'), findsOneWidget);
+    expect(find.text('Granted'), findsOneWidget);
+    expect(find.text('Full-Screen GPS Mode'), findsOneWidget);
 
     await repo.dispose();
   });

@@ -1,5 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 
 import 'data/repositories/ride_repository_impl.dart';
 import 'domain/repositories/ride_repository.dart';
@@ -10,6 +12,7 @@ import 'presentation/bloc/ride/ride_event.dart';
 import 'presentation/bloc/ride/ride_state.dart';
 import 'presentation/screens/history_screen.dart';
 import 'presentation/screens/live_ride_screen.dart';
+import 'presentation/screens/settings_screen.dart';
 import 'presentation/widgets/glass_surface.dart';
 
 void main() {
@@ -45,44 +48,76 @@ class _CycleTrackAppState extends State<CycleTrackApp> {
               ..add(const HistoryLoaded()),
           ),
         ],
-        child: BlocListener<RideBloc, RideState>(
-          listenWhen: (prev, curr) =>
-              prev.lastSavedRide != curr.lastSavedRide && curr.lastSavedRide != null,
-          listener: (context, _) {
-            context.read<HistoryBloc>().add(const HistoryLoaded());
-          },
+        child: MultiBlocListener(
+          listeners: [
+            BlocListener<RideBloc, RideState>(
+              listenWhen: (prev, curr) =>
+                  prev.lastSavedRide != curr.lastSavedRide && curr.lastSavedRide != null,
+              listener: (context, _) {
+                context.read<HistoryBloc>().add(const HistoryLoaded());
+              },
+            ),
+            BlocListener<RideBloc, RideState>(
+              listenWhen: (prev, curr) => prev.isFullScreen != curr.isFullScreen,
+              listener: (context, state) {
+                SystemChrome.setEnabledSystemUIMode(
+                  state.isFullScreen
+                      ? SystemUiMode.immersiveSticky
+                      : SystemUiMode.edgeToEdge,
+                );
+              },
+            ),
+          ],
           child: CupertinoApp(
             title: 'Cycle Track',
             debugShowCheckedModeBanner: false,
             theme: const CupertinoThemeData(
               primaryColor: CupertinoColors.systemBlue,
             ),
-            home: Stack(
-              children: [
-                IndexedStack(
-                  index: _selectedTab,
-                  children: [
-                    CupertinoTabView(builder: (_) => const LiveRideScreen()),
-                    CupertinoTabView(
-                      builder: (_) => HistoryScreen(
-                        onReturnToRide: () => setState(() => _selectedTab = 0),
+            home: BackdropGroup(
+              child: Stack(
+                children: [
+                  IndexedStack(
+                    index: _selectedTab,
+                    children: [
+                      CupertinoTabView(builder: (_) => const LiveRideScreen()),
+                      CupertinoTabView(
+                        builder: (_) => HistoryScreen(
+                          onReturnToRide: () => setState(() => _selectedTab = 0),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                Positioned(
-                  left: 24,
-                  right: 24,
-                  bottom: 16,
-                  child: SafeArea(
-                    top: false,
-                    child: _FloatingGlassTabBar(
-                      selectedIndex: _selectedTab,
-                      onSelect: (index) => setState(() => _selectedTab = index),
-                    ),
+                      CupertinoTabView(builder: (_) => const SettingsScreen()),
+                    ],
                   ),
-                ),
-              ],
+                  BlocSelector<RideBloc, RideState, bool>(
+                    selector: (state) => state.isFullScreen,
+                    builder: (context, isFullScreen) {
+                      if (isFullScreen && _selectedTab == 0) {
+                        return const SizedBox.shrink();
+                      }
+                      final brightness = CupertinoTheme.brightnessOf(context);
+                      return Positioned(
+                        left: 24,
+                        right: 24,
+                        bottom: 16,
+                        child: SafeArea(
+                          top: false,
+                          child: LiquidGlassLayer(
+                            useBackdropGroup: true,
+                            settings: LiquidGlassSettings.ios27Regular(
+                              brightness: brightness,
+                            ),
+                            child: _FloatingGlassTabBar(
+                              selectedIndex: _selectedTab,
+                              onSelect: (index) => setState(() => _selectedTab = index),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -122,6 +157,14 @@ class _FloatingGlassTabBar extends StatelessWidget {
               label: 'History',
               selected: selectedIndex == 1,
               onTap: () => onSelect(1),
+            ),
+          ),
+          Expanded(
+            child: _TabPillItem(
+              icon: CupertinoIcons.gear,
+              label: 'Settings',
+              selected: selectedIndex == 2,
+              onTap: () => onSelect(2),
             ),
           ),
         ],
@@ -164,24 +207,28 @@ class _TabPillItem extends StatelessWidget {
                 : CupertinoColors.transparent,
             borderRadius: BorderRadius.circular(999),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 20,
-                color: selected ? activeColor : inactiveColor,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 20,
                   color: selected ? activeColor : inactiveColor,
                 ),
-              ),
-            ],
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? activeColor : inactiveColor,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

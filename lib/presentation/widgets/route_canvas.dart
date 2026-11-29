@@ -101,10 +101,14 @@ class _RoutePainter extends CustomPainter {
     final path = Path();
     final first = project(points.first);
     path.moveTo(first.dx, first.dy);
-    for (var i = 1; i < points.length; i++) {
+    // Cap rendered segments on multi-hour rides so paint stays O(1) bounded.
+    final step = points.length > 400 ? (points.length / 400).ceil() : 1;
+    for (var i = step; i < points.length - 1; i += step) {
       final pt = project(points[i]);
       path.lineTo(pt.dx, pt.dy);
     }
+    final last = project(points.last);
+    path.lineTo(last.dx, last.dy);
 
     final strokePaint = Paint()
       ..color = lineColor
@@ -114,7 +118,6 @@ class _RoutePainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(path, strokePaint);
 
-    final last = project(points.last);
     canvas.drawCircle(first, 5.5, Paint()..color = CupertinoColors.systemGreen);
     canvas.drawCircle(last, 6.0, Paint()..color = CupertinoColors.systemRed);
     canvas.drawCircle(

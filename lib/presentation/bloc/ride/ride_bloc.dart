@@ -18,6 +18,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     on<RideStopped>(_onStopped);
     on<RideDiscarded>(_onDiscarded);
     on<RideUnitsToggled>(_onUnitsToggled);
+    on<RideFullScreenToggled>(_onFullScreenToggled);
     on<RideErrorCleared>(_onErrorCleared);
     on<RideOpenSettingsRequested>(_onOpenSettingsRequested);
     on<RideLocationReceived>(_onLocationReceived);
@@ -89,6 +90,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       RideState(
         status: RideStatus.recording,
         isMetric: state.isMetric,
+        isFullScreen: state.isFullScreen,
       ),
     );
   }
@@ -178,6 +180,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       RideState(
         status: RideStatus.idle,
         isMetric: state.isMetric,
+        isFullScreen: state.isFullScreen,
         lastSavedRide: savedRide,
         errorMessage: saveError,
       ),
@@ -195,7 +198,13 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       // Ignore stop errors when discarding.
     }
     _resetInternalTracking();
-    emit(RideState(status: RideStatus.idle, isMetric: state.isMetric));
+    emit(
+      RideState(
+        status: RideStatus.idle,
+        isMetric: state.isMetric,
+        isFullScreen: state.isFullScreen,
+      ),
+    );
   }
 
   Future<void> _onUnitsToggled(
@@ -209,6 +218,13 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     } catch (_) {
       // Keep in-memory unit toggle even if persistence fails.
     }
+  }
+
+  void _onFullScreenToggled(
+    RideFullScreenToggled event,
+    Emitter<RideState> emit,
+  ) {
+    emit(state.copyWith(isFullScreen: !state.isFullScreen));
   }
 
   void _onErrorCleared(RideErrorCleared event, Emitter<RideState> emit) {
@@ -248,6 +264,17 @@ class RideBloc extends Bloc<RideEvent, RideState> {
   void _onLocationReceived(RideLocationReceived event, Emitter<RideState> emit) {
     if (state.status != RideStatus.recording) return;
     final point = event.point;
+
+    // Reject malformed, out-of-range, or negative-accuracy coordinates.
+    if (point.lat.isNaN ||
+        point.lon.isNaN ||
+        point.lat < -90.0 ||
+        point.lat > 90.0 ||
+        point.lon < -180.0 ||
+        point.lon > 180.0 ||
+        point.accuracy < 0.0) {
+      return;
+    }
 
     // Discard low-accuracy GPS fixes to prevent wild distance jumps.
     if (point.accuracy > 25.0) {
