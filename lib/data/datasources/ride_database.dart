@@ -1,0 +1,170 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../../domain/entities/ride.dart';
+
+/// Local SQLite datasource for rides and their GPS track points.
+class RideDatabase {
+  RideDatabase._();
+  static final RideDatabase instance = RideDatabase._();
+
+  Database? _db;
+
+  Future<Database> get database async {
+    if (_db != null) return _db!;
+    final dbDir = await getDatabasesPath();
+    final path = '$dbDir/cycle_track.db';
+    _db = await openDatabase(
+      path,
+      version: 2,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
+      onCreate: (db, version) async {
+        await db.execute('''
+          CREATE TABLE rides (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            started_at_ms INTEGER NOT NULL,
+            ended_at_ms INTEGER NOT NULL,
+            duration_ms INTEGER NOT NULL,
+            distance_meters REAL NOT NULL,
+            avg_speed_mps REAL NOT NULL,
+            max_speed_mps REAL NOT NULL,
+            elevation_gain_meters REAL NOT NULL
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE track_points (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ride_id INTEGER NOT NULL,
+            lat REAL NOT NULL,
+            lon REAL NOT NULL,
+            altitude REAL NOT NULL,
+            speed_mps REAL NOT NULL,
+            accuracy REAL NOT NULL,
+            timestamp_ms INTEGER NOT NULL,
+            FOREIGN KEY (ride_id) REFERENCES rides (id) ON DELETE CASCADE
+          )
+        ''');
+        await db.execute(
+          'CREATE INDEX idx_track_points_ride_id ON track_points (ride_id)',
+        );
+        await db.execute('''
+          CREATE TABLE settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+          )
+        ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS settings (
+              key TEXT PRIMARY KEY,
+              value TEXT NOT NULL
+            )
+          ''');
+        }
+      },
+    );
+    return _db!;
+  }
+
+  Future<int> insertRide(Ride ride, List<TrackPoint> points) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rideId = await txn.insert('rides', {
+        'started_at_ms': ride.startedAtMs,
+        'ended_at_ms': ride.endedAtMs,
+        'duration_ms': ride.durationMs,
+        'distance_meters': ride.distanceMeters,
+        'avg_speed_mps': ride.avgSpeedMps,
+        'max_speed_mps': ride.maxSpeedMps,
+        'elevation_gain_meters': ride.elevationGainMeters,
+      });
+      if (points.isNotEmpty) {
+        final batch = txn.batch();
+        for (final p in points) {
+          batch.insert('track_points', {
+            'ride_id': rideId,
+            'lat': p.lat,
+            'lon': p.lon,
+            'altitude': p.altitude,
+            'speed_mps': p.speedMps,
+            'accuracy': p.accuracy,
+            'timestamp_ms': p.timestampMs,
+          });
+        }
+        await batch.commit(noResult: true);
+      }
+      return rideId;
+    });
+  }
+
+  Future<List<Ride>> listRides() async {
+    final db = await database;
+    final rows = await db.query('rides', orderBy: 'started_at_ms DESC');
+    return rows
+        .map(
+          (map) => Ride(
+            id: map['id'] as int?,
+            startedAtMs: (map['started_at_ms'] as num).toInt(),
+            endedAtMs: (map['ended_at_ms'] as num).toInt(),
+            durationMs: (map['duration_ms'] as num).toInt(),
+            distanceMeters: (map['distance_meters'] as num).toDouble(),
+            avgSpeedMps: (map['avg_speed_mps'] as num).toDouble(),
+            maxSpeedMps: (map['max_speed_mps'] as num).toDouble(),
+            elevationGainMeters: (map['elevation_gain_meters'] as num).toDouble(),
+          ),
+        )
+        .toList();
+  }
+
+  Future<List<TrackPoint>> getRidePoints(int rideId) async {
+    final db = await database;
+    final rows = await db.query(
+      'track_points',
+      where: 'ride_id = ?',
+      whereArgs: [rideId],
+      orderBy: 'timestamp_ms ASC',
+    );
+    return rows
+        .map(
+          (map) => TrackPoint(
+            lat: (map['lat'] as num).toDouble(),
+            lon: (map['lon'] as num).toDouble(),
+            altitude: (map['altitude'] as num).toDouble(),
+            speedMps: (map['speed_mps'] as num).toDouble(),
+            accuracy: (map['accuracy'] as num).toDouble(),
+            timestampMs: (map['timestamp_ms'] as num).toInt(),
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> deleteRide(int rideId) async {
+    final db = await database;
+    await db.delete('rides', where: 'id = ?', whereArgs: [rideId]);
+  }
+
+  Future<String?> getSetting(String key) async {
+    final db = await database;
+    final rows = await db.query(
+      'settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['value'] as String?;
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    final db = await database;
+    await db.insert(
+      'settings',
+      {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+}

@@ -1,0 +1,35 @@
+import '../entities/ride.dart';
+
+enum LocationReadinessIssue { permissionDenied, gpsDisabled }
+
+class LocationReadinessException implements Exception {
+  const LocationReadinessException(this.issue, this.message);
+
+  final LocationReadinessIssue issue;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Contract for native GPS tracking, OS settings, and local ride persistence.
+abstract class RideRepository {
+  Future<bool> ensureLocationReady();
+  Future<void> openLocationSettings();
+  Future<void> openAppSettings();
+  Future<void> startTracking();
+  Future<void> pauseTracking();
+  Future<void> resumeTracking();
+  Future<void> stopTracking();
+  Future<void> updateLiveNotification(String summary);
+  Future<void> shareGpx(String fileName, String content);
+  Stream<TrackPoint> get locationStream;
+
+  Future<bool> getIsMetric();
+  Future<void> setIsMetric(bool isMetric);
+
+  Future<int> saveRide(Ride ride, List<TrackPoint> points);
+  Future<List<Ride>> listRides();
+  Future<List<TrackPoint>> getRidePoints(int rideId);
+  Future<void> deleteRide(int rideId);
+}

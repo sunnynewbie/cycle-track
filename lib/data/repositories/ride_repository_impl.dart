@@ -1,0 +1,102 @@
+import '../../domain/entities/ride.dart';
+import '../../domain/repositories/ride_repository.dart';
+import '../datasources/native_tracking_channel.dart';
+import '../datasources/ride_database.dart';
+
+class RideRepositoryImpl implements RideRepository {
+  RideRepositoryImpl({
+    NativeTrackingChannel? channel,
+    RideDatabase? database,
+  })  : _channel = channel ?? NativeTrackingChannel(),
+        _database = database ?? RideDatabase.instance;
+
+  static const _isMetricKey = 'is_metric';
+
+  final NativeTrackingChannel _channel;
+  final RideDatabase _database;
+
+  @override
+  Future<bool> ensureLocationReady() async {
+    var hasPerm = await _channel.checkPermissions();
+    if (!hasPerm) {
+      hasPerm = await _channel.requestPermissions();
+    }
+    if (!hasPerm) {
+      throw const LocationReadinessException(
+        LocationReadinessIssue.permissionDenied,
+        'Location permission is required to track your ride.',
+      );
+    }
+    final gpsEnabled = await _channel.isGpsEnabled();
+    if (!gpsEnabled) {
+      throw const LocationReadinessException(
+        LocationReadinessIssue.gpsDisabled,
+        'GPS is turned off. Enable Location Services to record.',
+      );
+    }
+    return true;
+  }
+
+  @override
+  Future<void> openLocationSettings() => _channel.openLocationSettings();
+
+  @override
+  Future<void> openAppSettings() => _channel.openAppSettings();
+
+  @override
+  Future<void> startTracking() => _channel.startTracking();
+
+  @override
+  Future<void> pauseTracking() => _channel.pauseTracking();
+
+  @override
+  Future<void> resumeTracking() => _channel.resumeTracking();
+
+  @override
+  Future<void> stopTracking() => _channel.stopTracking();
+
+  @override
+  Future<void> updateLiveNotification(String summary) =>
+      _channel.updateNotification(summary);
+
+  @override
+  Future<void> shareGpx(String fileName, String content) =>
+      _channel.shareGpx(fileName, content);
+
+  @override
+  Stream<TrackPoint> get locationStream => _channel.locationStream;
+
+  @override
+  Future<bool> getIsMetric() async {
+    try {
+      final raw = await _database.getSetting(_isMetricKey);
+      if (raw == null) return true;
+      return raw == 'true';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  @override
+  Future<void> setIsMetric(bool isMetric) async {
+    try {
+      await _database.setSetting(_isMetricKey, isMetric.toString());
+    } catch (_) {
+      // Fallback: keep in-memory preference if DB write fails.
+    }
+  }
+
+  @override
+  Future<int> saveRide(Ride ride, List<TrackPoint> points) =>
+      _database.insertRide(ride, points);
+
+  @override
+  Future<List<Ride>> listRides() => _database.listRides();
+
+  @override
+  Future<List<TrackPoint>> getRidePoints(int rideId) =>
+      _database.getRidePoints(rideId);
+
+  @override
+  Future<void> deleteRide(int rideId) => _database.deleteRide(rideId);
+}
