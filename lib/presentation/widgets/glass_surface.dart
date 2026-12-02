@@ -5,13 +5,20 @@ import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 ///
 /// Set [interactive] to `true` for buttons, pills, and tappable cards to
 /// enable [LiquidStretch] squash-and-stretch and [GlassGlow] touch highlights.
+///
+/// Use [fillColor] (not [tintColor] plus a separately-painted opaque overlay)
+/// to color a glass button or chip: it paints a *translucent* wash inside the
+/// glass so the refraction and backdrop blur underneath still show through,
+/// the way a tinted iOS 26 glass control looks. [tintColor] alone is for the
+/// very subtle appearance-level tint the renderer itself understands.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     super.key,
     required this.child,
-    this.borderRadius = 24,
+    this.borderRadius = 20,
     this.padding,
     this.tintColor,
+    this.fillColor,
     this.interactive = false,
   });
 
@@ -19,13 +26,21 @@ class GlassSurface extends StatelessWidget {
   final double borderRadius;
   final EdgeInsetsGeometry? padding;
   final Color? tintColor;
+  final Color? fillColor;
   final bool interactive;
 
   @override
   Widget build(BuildContext context) {
     final highContrast = MediaQuery.highContrastOf(context);
-    final paddedChild =
+    final radius = BorderRadius.circular(borderRadius);
+    Widget paddedChild =
         padding != null ? Padding(padding: padding!, child: child) : child;
+    if (fillColor != null) {
+      paddedChild = DecoratedBox(
+        decoration: BoxDecoration(color: fillColor, borderRadius: radius),
+        child: paddedChild,
+      );
+    }
 
     if (highContrast) {
       final bg = CupertinoColors.secondarySystemGroupedBackground.resolveFrom(context);
@@ -33,7 +48,7 @@ class GlassSurface extends StatelessWidget {
       return Container(
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(borderRadius),
+          borderRadius: radius,
           border: Border.all(color: border.withValues(alpha: 0.45), width: 1.5),
         ),
         child: paddedChild,
@@ -41,14 +56,13 @@ class GlassSurface extends StatelessWidget {
     }
 
     final brightness = CupertinoTheme.brightnessOf(context);
+    final isDark = brightness == Brightness.dark;
     final settings = LiquidGlassSettings.ios27Regular(brightness: brightness);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     final inner = interactive
         ? GlassGlow(
-            glowColor: brightness == Brightness.dark
-                ? const Color(0x3DFFFFFF)
-                : const Color(0x4DFFFFFF),
+            glowColor: isDark ? const Color(0x3DFFFFFF) : const Color(0x4DFFFFFF),
             child: paddedChild,
           )
         : paddedChild;
@@ -57,22 +71,84 @@ class GlassSurface extends StatelessWidget {
       shape: LiquidRoundedSuperellipse(borderRadius: borderRadius),
       settings: settings,
       appearance: tintColor != null
-          ? (brightness == Brightness.dark
+          ? (isDark
               ? LiquidGlassAppearance.ios27RegularDark(tint: tintColor!)
               : LiquidGlassAppearance.ios27RegularLight(tint: tintColor!))
           : null,
       child: inner,
     );
 
-    if (!interactive) return glass;
+    final lifted = _GlassLift(borderRadius: radius, isDark: isDark, child: glass);
 
-    final glowWrapped = GlassGlowLayer(child: glass);
+    if (!interactive) return lifted;
+
+    final glowWrapped = GlassGlowLayer(child: lifted);
     if (reduceMotion) return glowWrapped;
 
     return LiquidStretch(
-      interactionScale: 1.04,
-      stretch: 0.45,
+      interactionScale: 1.025,
+      stretch: 0.3,
       child: glowWrapped,
+    );
+  }
+}
+
+/// Adds the soft ambient shadow and thin top specular highlight that real
+/// iOS 26 Liquid Glass elements use to read as lifted, lit glass rather than
+/// a flat panel.
+class _GlassLift extends StatelessWidget {
+  const _GlassLift({
+    required this.child,
+    required this.borderRadius,
+    required this.isDark,
+  });
+
+  final Widget child;
+  final BorderRadius borderRadius;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF000000).withValues(alpha: isDark ? 0.32 : 0.10),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: Stack(
+          children: [
+            child,
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: 1.0,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        const Color(0xFFFFFFFF).withValues(alpha: 0.0),
+                        const Color(0xFFFFFFFF).withValues(alpha: isDark ? 0.55 : 0.85),
+                        const Color(0xFFFFFFFF).withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

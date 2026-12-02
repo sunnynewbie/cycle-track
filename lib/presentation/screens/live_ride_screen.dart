@@ -8,6 +8,7 @@ import '../../domain/entities/ride.dart';
 import '../bloc/ride/ride_bloc.dart';
 import '../bloc/ride/ride_event.dart';
 import '../bloc/ride/ride_state.dart';
+import '../widgets/effort_timeline.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/route_canvas.dart';
 
@@ -108,19 +109,27 @@ class LiveRideScreen extends StatelessWidget {
                     BlocSelector<
                       RideBloc,
                       RideState,
-                      ({RideStatus status, double speedMps, double? accuracy, bool isMetric})
+                      ({
+                        RideStatus status,
+                        double speedMps,
+                        double? accuracy,
+                        bool isMetric,
+                        bool isWeakSignal,
+                      })
                     >(
                       selector: (state) => (
                         status: state.status,
                         speedMps: state.currentSpeedMps,
                         accuracy: state.lastAccuracyMeters,
                         isMetric: state.isMetric,
+                        isWeakSignal: state.isWeakSignal,
                       ),
                       builder: (context, data) => _SpeedHeroCard(
                         status: data.status,
                         speedMps: data.speedMps,
                         accuracyMeters: data.accuracy,
                         isMetric: data.isMetric,
+                        isWeakSignal: data.isWeakSignal,
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -170,10 +179,11 @@ class LiveRideScreen extends StatelessWidget {
                           child: BlocSelector<
                             RideBloc,
                             RideState,
-                            ({double avgSpeedMps, bool isMetric})
+                            ({double avgSpeedMps, double movingAvgSpeedMps, bool isMetric})
                           >(
                             selector: (state) => (
                               avgSpeedMps: state.avgSpeedMps,
+                              movingAvgSpeedMps: state.movingAvgSpeedMps,
                               isMetric: state.isMetric,
                             ),
                             builder: (context, data) => _MetricTile(
@@ -185,6 +195,8 @@ class LiveRideScreen extends StatelessWidget {
                                 isMetric: data.isMetric,
                               ),
                               unit: RideUnits.speedUnit(isMetric: data.isMetric),
+                              secondaryLine:
+                                  'Moving: ${RideUnits.speedValue(data.movingAvgSpeedMps, isMetric: data.isMetric)} ${RideUnits.speedUnit(isMetric: data.isMetric)}',
                             ),
                           ),
                         ),
@@ -193,10 +205,15 @@ class LiveRideScreen extends StatelessWidget {
                           child: BlocSelector<
                             RideBloc,
                             RideState,
-                            ({double elevationGainMeters, bool isMetric})
+                            ({
+                              double elevationGainMeters,
+                              double elevationLossMeters,
+                              bool isMetric,
+                            })
                           >(
                             selector: (state) => (
                               elevationGainMeters: state.elevationGainMeters,
+                              elevationLossMeters: state.elevationLossMeters,
                               isMetric: state.isMetric,
                             ),
                             builder: (context, data) => _MetricTile(
@@ -208,15 +225,46 @@ class LiveRideScreen extends StatelessWidget {
                                 isMetric: data.isMetric,
                               ),
                               unit: RideUnits.elevationUnit(isMetric: data.isMetric),
+                              secondaryLine:
+                                  '↓ ${RideUnits.elevationValue(data.elevationLossMeters, isMetric: data.isMetric)} ${RideUnits.elevationUnit(isMetric: data.isMetric)}',
                             ),
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: BlocSelector<RideBloc, RideState, double>(
+                        selector: (state) => state.caloriesKcal,
+                        builder: (context, kcal) => _MetricTile(
+                          icon: CupertinoIcons.flame_fill,
+                          iconColor: CupertinoColors.systemRed,
+                          label: 'Calories',
+                          value: kcal.round().toString(),
+                          unit: 'kcal',
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     BlocSelector<RideBloc, RideState, List<TrackPoint>>(
                       selector: (state) => state.points,
                       builder: (context, points) => RouteCanvas(points: points),
+                    ),
+                    const SizedBox(height: 14),
+                    BlocSelector<
+                      RideBloc,
+                      RideState,
+                      ({List<TrackPoint> points, double riderWeightKg})
+                    >(
+                      selector: (state) => (
+                        points: state.points,
+                        riderWeightKg: state.riderWeightKg,
+                      ),
+                      builder: (context, data) => EffortTimeline(
+                        points: data.points,
+                        riderWeightKg: data.riderWeightKg,
+                      ),
                     ),
                     const SizedBox(height: 22),
                     BlocSelector<RideBloc, RideState, RideStatus>(
@@ -307,17 +355,20 @@ class _SpeedHeroCard extends StatelessWidget {
     required this.speedMps,
     required this.accuracyMeters,
     required this.isMetric,
+    this.isWeakSignal = false,
   });
 
   final RideStatus status;
   final double speedMps;
   final double? accuracyMeters;
   final bool isMetric;
+  final bool isWeakSignal;
 
   @override
   Widget build(BuildContext context) {
     final labelColor = CupertinoColors.label.resolveFrom(context);
     final secondaryColor = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final warnColor = CupertinoColors.systemOrange.resolveFrom(context);
 
     final (statusLabel, statusColor) = switch (status) {
       RideStatus.idle => ('Ready', CupertinoColors.systemGrey),
@@ -327,9 +378,15 @@ class _SpeedHeroCard extends StatelessWidget {
 
     final speedStr = RideUnits.speedValue(speedMps, isMetric: isMetric);
     final unitStr = RideUnits.speedUnit(isMetric: isMetric);
+    final accuracyLabel = isWeakSignal
+        ? 'Weak GPS signal'
+        : accuracyMeters != null
+            ? 'GPS ±${accuracyMeters!.round()} m'
+            : null;
 
     return Semantics(
-      label: 'Status: $statusLabel. Current speed: $speedStr $unitStr',
+      label: 'Status: $statusLabel. Current speed: $speedStr $unitStr'
+          '${isWeakSignal ? '. Weak GPS signal' : ''}',
       excludeSemantics: true,
       child: GlassSurface(
         borderRadius: 28,
@@ -340,10 +397,27 @@ class _SpeedHeroCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 _StatusPill(label: statusLabel, color: statusColor),
-                if (accuracyMeters != null)
-                  Text(
-                    'GPS ±${accuracyMeters!.round()} m',
-                    style: TextStyle(fontSize: 12, color: secondaryColor),
+                if (accuracyLabel != null)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isWeakSignal) ...[
+                        Icon(
+                          CupertinoIcons.exclamationmark_triangle_fill,
+                          size: 12,
+                          color: warnColor,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Text(
+                        accuracyLabel,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isWeakSignal ? warnColor : secondaryColor,
+                          fontWeight: isWeakSignal ? FontWeight.w600 : FontWeight.w400,
+                        ),
+                      ),
+                    ],
                   ),
               ],
             ),
@@ -422,6 +496,7 @@ class _MetricTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.unit,
+    this.secondaryLine,
   });
 
   final IconData icon;
@@ -429,6 +504,7 @@ class _MetricTile extends StatelessWidget {
   final String label;
   final String value;
   final String unit;
+  final String? secondaryLine;
 
   @override
   Widget build(BuildContext context) {
@@ -494,6 +570,17 @@ class _MetricTile extends StatelessWidget {
                 ],
               ),
             ),
+            if (secondaryLine != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                secondaryLine!,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: secondaryColor,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -564,27 +651,32 @@ class _GlassActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolvedTint = CupertinoDynamicColor.resolve(tint, context);
+    final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
     return SizedBox(
       width: double.infinity,
       child: GlassSurface(
         borderRadius: 999,
-        tintColor: resolvedTint.withValues(alpha: 0.35),
+        fillColor: resolvedTint.withValues(alpha: isDark ? 0.55 : 0.42),
         interactive: true,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: resolvedTint.withValues(alpha: 0.82),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: CupertinoButton(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            borderRadius: BorderRadius.circular(999),
-            onPressed: onPressed,
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: CupertinoColors.white,
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
+        child: CupertinoButton(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          borderRadius: BorderRadius.circular(999),
+          onPressed: onPressed,
+          // Forces the glass pill (which auto-sizes to this child's own
+          // footprint for the squash-and-stretch effect) to claim the full
+          // width given to the button, instead of shrink-wrapping to the
+          // label text — otherwise "Pause"/"Resume" and "Finish" render as
+          // mismatched, narrower pills instead of evenly filling their row.
+          child: SizedBox(
+            width: double.infinity,
+            child: Center(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: CupertinoColors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -690,19 +782,27 @@ class _FullScreenCockpit extends StatelessWidget {
                 BlocSelector<
                   RideBloc,
                   RideState,
-                  ({RideStatus status, double speedMps, double? accuracy, bool isMetric})
+                  ({
+                    RideStatus status,
+                    double speedMps,
+                    double? accuracy,
+                    bool isMetric,
+                    bool isWeakSignal,
+                  })
                 >(
                   selector: (state) => (
                     status: state.status,
                     speedMps: state.currentSpeedMps,
                     accuracy: state.lastAccuracyMeters,
                     isMetric: state.isMetric,
+                    isWeakSignal: state.isWeakSignal,
                   ),
                   builder: (context, data) => _SpeedHeroCard(
                     status: data.status,
                     speedMps: data.speedMps,
                     accuracyMeters: data.accuracy,
                     isMetric: data.isMetric,
+                    isWeakSignal: data.isWeakSignal,
                   ),
                 ),
                 const SizedBox(height: 12),
