@@ -210,7 +210,7 @@ class HistoryScreen extends StatelessWidget {
                             child: GestureDetector(
                               onTap: () {
                                 Navigator.of(context).push(
-                                  CupertinoPageRoute(
+                                  GlassPageRoute(
                                     builder: (_) => RideDetailScreen(ride: ride),
                                   ),
                                 );
