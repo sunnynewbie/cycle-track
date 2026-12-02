@@ -97,6 +97,53 @@ class _SettingsScreenState extends State<SettingsScreen>
     await _refreshStatuses();
   }
 
+  Future<void> _handleWeightTap(double currentKg, bool isMetric) async {
+    HapticFeedback.selectionClick();
+    final displayed =
+        isMetric ? currentKg.round() : (currentKg * 2.20462).round();
+    final controller = TextEditingController(text: displayed.toString());
+    final result = await showCupertinoDialog<double>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('Rider Weight'),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: CupertinoTextField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            autofocus: true,
+            suffix: Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Text(isMetric ? 'kg' : 'lb'),
+            ),
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () {
+              final entered = double.tryParse(controller.text);
+              if (entered == null || entered <= 0) {
+                Navigator.pop(dialogContext);
+                return;
+              }
+              final kg = isMetric ? entered : entered / 2.20462;
+              Navigator.pop(dialogContext, kg);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (result != null && mounted) {
+      context.read<RideBloc>().add(RideWeightChanged(result));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
@@ -222,6 +269,23 @@ class _SettingsScreenState extends State<SettingsScreen>
                               context.read<RideBloc>().add(const RideFullScreenToggled());
                             },
                           ),
+                        ),
+                        _Divider(),
+                        BlocSelector<RideBloc, RideState, (double, bool)>(
+                          selector: (state) => (state.riderWeightKg, state.isMetric),
+                          builder: (context, data) {
+                            final (weightKg, isMetric) = data;
+                            final displayValue = isMetric
+                                ? '${weightKg.round()} kg'
+                                : '${(weightKg * 2.20462).round()} lb';
+                            return _ActionRow(
+                              icon: CupertinoIcons.person_crop_circle,
+                              iconColor: CupertinoColors.systemPurple,
+                              title: 'Weight',
+                              trailing: displayValue,
+                              onTap: () => _handleWeightTap(weightKg, isMetric),
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -379,19 +443,22 @@ class _ActionRow extends StatelessWidget {
     required this.iconColor,
     required this.title,
     required this.onTap,
+    this.trailing,
   });
 
   final IconData icon;
   final Color iconColor;
   final String title;
   final VoidCallback onTap;
+  final String? trailing;
 
   @override
   Widget build(BuildContext context) {
     final labelColor = CupertinoColors.label.resolveFrom(context);
+    final mutedColor = CupertinoColors.secondaryLabel.resolveFrom(context);
     return Semantics(
       button: true,
-      label: title,
+      label: trailing == null ? title : '$title, $trailing',
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -420,6 +487,13 @@ class _ActionRow extends StatelessWidget {
                   ),
                 ),
               ),
+              if (trailing != null) ...[
+                Text(
+                  trailing!,
+                  style: TextStyle(fontSize: 15, color: mutedColor),
+                ),
+                const SizedBox(width: 6),
+              ],
               const CupertinoListTileChevron(),
             ],
           ),

@@ -131,6 +131,8 @@ class NativeTrackingChannel {
             speedMps: (map['speedMps'] as num?)?.toDouble() ?? 0.0,
             accuracy: (map['accuracy'] as num?)?.toDouble() ?? 999.0,
             timestampMs: (map['timestampMs'] as num).toInt(),
+            verticalAccuracy: (map['verticalAccuracy'] as num?)?.toDouble(),
+            speedAccuracy: (map['speedAccuracy'] as num?)?.toDouble(),
           );
         });
     return _locationStream!;

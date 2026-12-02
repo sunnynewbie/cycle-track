@@ -11,6 +11,8 @@ class RideRepositoryImpl implements RideRepository {
         _database = database ?? RideDatabase.instance;
 
   static const _isMetricKey = 'is_metric';
+  static const _riderWeightKgKey = 'rider_weight_kg';
+  static const _defaultRiderWeightKg = 75.0;
 
   final NativeTrackingChannel _channel;
   final RideDatabase _database;
@@ -97,6 +99,26 @@ class RideRepositoryImpl implements RideRepository {
   Future<void> setIsMetric(bool isMetric) async {
     try {
       await _database.setSetting(_isMetricKey, isMetric.toString());
+    } catch (_) {
+      // Fallback: keep in-memory preference if DB write fails.
+    }
+  }
+
+  @override
+  Future<double> getRiderWeightKg() async {
+    try {
+      final raw = await _database.getSetting(_riderWeightKgKey);
+      if (raw == null) return _defaultRiderWeightKg;
+      return double.tryParse(raw) ?? _defaultRiderWeightKg;
+    } catch (_) {
+      return _defaultRiderWeightKg;
+    }
+  }
+
+  @override
+  Future<void> setRiderWeightKg(double weightKg) async {
+    try {
+      await _database.setSetting(_riderWeightKgKey, weightKg.toString());
     } catch (_) {
       // Fallback: keep in-memory preference if DB write fails.
     }

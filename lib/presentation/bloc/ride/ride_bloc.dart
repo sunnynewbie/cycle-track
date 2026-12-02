@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/utils/effort_math.dart';
 import '../../../core/utils/ride_math.dart';
 import '../../../domain/entities/ride.dart';
 import '../../../domain/repositories/ride_repository.dart';
@@ -18,6 +19,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     on<RideStopped>(_onStopped);
     on<RideDiscarded>(_onDiscarded);
     on<RideUnitsToggled>(_onUnitsToggled);
+    on<RideWeightChanged>(_onWeightChanged);
     on<RideFullScreenToggled>(_onFullScreenToggled);
     on<RideErrorCleared>(_onErrorCleared);
     on<RideOpenSettingsRequested>(_onOpenSettingsRequested);
@@ -33,8 +35,16 @@ class RideBloc extends Bloc<RideEvent, RideState> {
   DateTime? _segmentStartTime;
   double? _lastElevationAnchor;
   DateTime? _lastNotificationUpdate;
+  DateTime? _lastAcceptedFixAt;
+  int _consecutiveWeakFixes = 0;
+  TrackPoint? _lastRawPoint;
   Timer? _ticker;
   StreamSubscription<TrackPoint>? _locationSub;
+  final GpsKalmanFilter _gpsFilter = GpsKalmanFilter();
+  double _riderWeightKg = 75.0;
+
+  static const _staleFixTimeout = Duration(seconds: 5);
+  static const _weakSignalThreshold = 3;
 
   Duration _currentElapsed() {
     if (state.status == RideStatus.recording && _segmentStartTime != null) {
@@ -52,6 +62,12 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       emit(state.copyWith(isMetric: isMetric));
     } catch (_) {
       // Fallback to default metric units if settings read fails.
+    }
+    try {
+      _riderWeightKg = await _repository.getRiderWeightKg();
+      emit(state.copyWith(riderWeightKg: _riderWeightKg));
+    } catch (_) {
+      // Keep the default rider weight if settings read fails.
     }
   }
 
@@ -91,6 +107,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         status: RideStatus.recording,
         isMetric: state.isMetric,
         isFullScreen: state.isFullScreen,
+        riderWeightKg: state.riderWeightKg,
       ),
     );
   }
@@ -157,6 +174,9 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         avgSpeedMps: avgSpeed,
         maxSpeedMps: state.maxSpeedMps,
         elevationGainMeters: state.elevationGainMeters,
+        elevationLossMeters: state.elevationLossMeters,
+        caloriesKcal: state.caloriesKcal,
+        movingDurationMs: state.movingDurationMs,
       );
       try {
         final id = await _repository.saveRide(ride, state.points);
@@ -169,6 +189,9 @@ class RideBloc extends Bloc<RideEvent, RideState> {
           avgSpeedMps: ride.avgSpeedMps,
           maxSpeedMps: ride.maxSpeedMps,
           elevationGainMeters: ride.elevationGainMeters,
+          elevationLossMeters: ride.elevationLossMeters,
+          caloriesKcal: ride.caloriesKcal,
+          movingDurationMs: ride.movingDurationMs,
         );
       } catch (e) {
         saveError = 'Could not save ride: $e';
@@ -181,6 +204,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         status: RideStatus.idle,
         isMetric: state.isMetric,
         isFullScreen: state.isFullScreen,
+        riderWeightKg: state.riderWeightKg,
         lastSavedRide: savedRide,
         errorMessage: saveError,
       ),
@@ -203,6 +227,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         status: RideStatus.idle,
         isMetric: state.isMetric,
         isFullScreen: state.isFullScreen,
+        riderWeightKg: state.riderWeightKg,
       ),
     );
   }
@@ -217,6 +242,19 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       await _repository.setIsMetric(nextMetric);
     } catch (_) {
       // Keep in-memory unit toggle even if persistence fails.
+    }
+  }
+
+  Future<void> _onWeightChanged(
+    RideWeightChanged event,
+    Emitter<RideState> emit,
+  ) async {
+    _riderWeightKg = event.weightKg;
+    emit(state.copyWith(riderWeightKg: event.weightKg));
+    try {
+      await _repository.setRiderWeightKg(event.weightKg);
+    } catch (_) {
+      // Keep the in-memory weight even if persistence fails.
     }
   }
 
@@ -258,93 +296,156 @@ class RideBloc extends Bloc<RideEvent, RideState> {
 
   void _onTicked(RideTicked event, Emitter<RideState> emit) {
     if (state.status != RideStatus.recording) return;
-    emit(state.copyWith(elapsedDuration: _currentElapsed()));
+    var next = state.copyWith(elapsedDuration: _currentElapsed());
+    if (state.currentSpeedMps > 0.0 &&
+        _lastAcceptedFixAt != null &&
+        DateTime.now().difference(_lastAcceptedFixAt!) > _staleFixTimeout) {
+      next = next.copyWith(currentSpeedMps: 0.0);
+    }
+    emit(next);
   }
 
   void _onLocationReceived(RideLocationReceived event, Emitter<RideState> emit) {
     if (state.status != RideStatus.recording) return;
-    final point = event.point;
+    final raw = event.point;
 
     // Reject malformed, out-of-range, or negative-accuracy coordinates.
-    if (point.lat.isNaN ||
-        point.lon.isNaN ||
-        point.lat < -90.0 ||
-        point.lat > 90.0 ||
-        point.lon < -180.0 ||
-        point.lon > 180.0 ||
-        point.accuracy < 0.0) {
+    if (raw.lat.isNaN ||
+        raw.lon.isNaN ||
+        raw.lat < -90.0 ||
+        raw.lat > 90.0 ||
+        raw.lon < -180.0 ||
+        raw.lon > 180.0 ||
+        raw.accuracy < 0.0) {
       return;
     }
 
-    // Discard low-accuracy GPS fixes to prevent wild distance jumps.
-    if (point.accuracy > 25.0) {
-      emit(state.copyWith(lastAccuracyMeters: point.accuracy));
+    // Discard low-accuracy GPS fixes to prevent wild distance jumps, but
+    // surface a "weak signal" flag after a run of them instead of silently
+    // freezing the last good reading forever.
+    if (raw.accuracy > 25.0) {
+      _consecutiveWeakFixes++;
+      emit(
+        state.copyWith(
+          lastAccuracyMeters: raw.accuracy,
+          isWeakSignal: _consecutiveWeakFixes >= _weakSignalThreshold,
+        ),
+      );
       return;
     }
+    _consecutiveWeakFixes = 0;
 
     const minCyclingSpeedMps = 1.2; // ~4.3 km/h; filters standing/walking drift.
     const maxCyclingSpeedMps = 35.0; // ~126 km/h; filters GPS teleport spikes.
 
+    // Distance/movement math always runs on the raw fix — smoothing is
+    // applied only to the point stored for the route trace/GPX export below,
+    // so a damped position can never under- or over-count real distance.
     var distance = state.distanceMeters;
-    if (state.points.isNotEmpty) {
-      final prev = state.points.last;
-      final segmentM = haversineMeters(prev.lat, prev.lon, point.lat, point.lon);
-      final dtSec = (point.timestampMs - prev.timestampMs) / 1000.0;
+    var calories = state.caloriesKcal;
+    var movingDurationMs = state.movingDurationMs;
+    final prevRaw = _lastRawPoint;
+    if (prevRaw != null) {
+      final segmentM = haversineMeters(prevRaw.lat, prevRaw.lon, raw.lat, raw.lon);
+      final dtSec = (raw.timestampMs - prevRaw.timestampMs) / 1000.0;
       final impliedSpeed = dtSec > 0 ? segmentM / dtSec : 0.0;
-      final minMoveM = math.max(3.0, math.min(8.0, point.accuracy * 0.4));
+      final minMoveM = math.max(3.0, math.min(8.0, raw.accuracy * 0.4));
 
       if (dtSec > 0 && impliedSpeed > maxCyclingSpeedMps) {
-        emit(state.copyWith(lastAccuracyMeters: point.accuracy));
+        emit(state.copyWith(lastAccuracyMeters: raw.accuracy, isWeakSignal: false));
         return;
       }
 
       final isMoving = segmentM >= minMoveM &&
-          (point.speedMps >= minCyclingSpeedMps || impliedSpeed >= minCyclingSpeedMps);
+          (raw.speedMps >= minCyclingSpeedMps || impliedSpeed >= minCyclingSpeedMps);
       if (!isMoving) {
         // Stationary GPS drift: clamp speed to 0 and do not append drifted point.
+        _lastAcceptedFixAt = DateTime.now();
         emit(
           state.copyWith(
             currentSpeedMps: 0.0,
-            lastAccuracyMeters: point.accuracy,
+            lastAccuracyMeters: raw.accuracy,
+            isWeakSignal: false,
           ),
         );
         return;
       }
       distance += segmentM;
+
+      if (dtSec > 0) {
+        final gradePercent = (raw.altitude - prevRaw.altitude) / segmentM * 100.0;
+        final speedForPower = impliedSpeed > 0 ? impliedSpeed : raw.speedMps;
+        final powerWatts = estimatedPowerWatts(
+          speedMps: speedForPower,
+          gradePercent: gradePercent,
+          riderMassKg: _riderWeightKg,
+        );
+        calories += caloriesFromWatts(powerWatts, dtSec);
+        movingDurationMs += (dtSec * 1000).round();
+      }
     }
 
-    final validSpeed = point.speedMps >= minCyclingSpeedMps &&
-            point.speedMps <= maxCyclingSpeedMps
-        ? point.speedMps
+    final validSpeed = raw.speedMps >= minCyclingSpeedMps &&
+            raw.speedMps <= maxCyclingSpeedMps
+        ? raw.speedMps
         : 0.0;
 
     var maxSpeed = state.maxSpeedMps;
-    if (state.points.isNotEmpty && validSpeed > maxSpeed) {
+    if (prevRaw != null && validSpeed > maxSpeed) {
       maxSpeed = validSpeed;
     }
 
     var elevationGain = state.elevationGainMeters;
-    if (_lastElevationAnchor == null) {
-      _lastElevationAnchor = point.altitude;
-    } else {
-      final diff = point.altitude - _lastElevationAnchor!;
-      // 2m deadband prevents GPS altitude noise from inflating elevation gain.
-      if (diff >= 2.0) {
-        elevationGain += diff;
-        _lastElevationAnchor = point.altitude;
-      } else if (diff <= -2.0) {
-        _lastElevationAnchor = point.altitude;
+    var elevationLoss = state.elevationLossMeters;
+    // Only trust altitude deltas when vertical accuracy is known-good (or
+    // unreported, for devices/providers that never fill it in).
+    final verticalAccuracyOk =
+        raw.verticalAccuracy == null || raw.verticalAccuracy! <= 12.0;
+    if (verticalAccuracyOk) {
+      if (_lastElevationAnchor == null) {
+        _lastElevationAnchor = raw.altitude;
+      } else {
+        final diff = raw.altitude - _lastElevationAnchor!;
+        // 2m deadband prevents residual GPS altitude noise from inflating gain/loss.
+        if (diff >= 2.0) {
+          elevationGain += diff;
+          _lastElevationAnchor = raw.altitude;
+        } else if (diff <= -2.0) {
+          elevationLoss += -diff;
+          _lastElevationAnchor = raw.altitude;
+        }
       }
     }
 
+    _lastRawPoint = raw;
+    _lastAcceptedFixAt = DateTime.now();
+
+    // Smoothed lat/lon only, for a visually cleaner stored route trace and
+    // GPX export — all stats above already used the raw fix.
+    final smoothedPos = _gpsFilter.smooth(raw.lat, raw.lon, raw.accuracy, raw.timestampMs);
+    final displayPoint = TrackPoint(
+      lat: smoothedPos.lat,
+      lon: smoothedPos.lon,
+      altitude: raw.altitude,
+      speedMps: raw.speedMps,
+      accuracy: raw.accuracy,
+      timestampMs: raw.timestampMs,
+      verticalAccuracy: raw.verticalAccuracy,
+      speedAccuracy: raw.speedAccuracy,
+    );
+
     emit(
       state.copyWith(
-        points: List.unmodifiable([...state.points, point]),
+        points: List.unmodifiable([...state.points, displayPoint]),
         distanceMeters: distance,
         currentSpeedMps: validSpeed,
         maxSpeedMps: maxSpeed,
         elevationGainMeters: elevationGain,
-        lastAccuracyMeters: point.accuracy,
+        elevationLossMeters: elevationLoss,
+        caloriesKcal: calories,
+        movingDurationMs: movingDurationMs,
+        lastAccuracyMeters: raw.accuracy,
+        isWeakSignal: false,
       ),
     );
 
@@ -378,6 +479,10 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     _segmentStartTime = null;
     _lastElevationAnchor = null;
     _lastNotificationUpdate = null;
+    _lastAcceptedFixAt = null;
+    _consecutiveWeakFixes = 0;
+    _lastRawPoint = null;
+    _gpsFilter.reset();
   }
 
   @override
