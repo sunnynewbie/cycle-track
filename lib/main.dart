@@ -15,8 +15,9 @@ import 'presentation/screens/live_ride_screen.dart';
 import 'presentation/screens/settings_screen.dart';
 import 'presentation/widgets/glass_surface.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await LiquidGlass.precache();
   runApp(CycleTrackApp(repository: RideRepositoryImpl()));
 }
 
