@@ -20,7 +20,7 @@ class RideDatabase {
     final path = '$dbDir/cycle_track.db';
     final db = await openDatabase(
       path,
-      version: 3,
+      version: 5,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
         await db.execute('PRAGMA journal_mode = WAL');
@@ -37,7 +37,10 @@ class RideDatabase {
             distance_meters REAL NOT NULL,
             avg_speed_mps REAL NOT NULL,
             max_speed_mps REAL NOT NULL,
-            elevation_gain_meters REAL NOT NULL
+            elevation_gain_meters REAL NOT NULL,
+            elevation_loss_meters REAL NOT NULL DEFAULT 0,
+            calories_kcal REAL NOT NULL DEFAULT 0,
+            moving_duration_ms INTEGER NOT NULL DEFAULT 0
           )
         ''');
         await db.execute('''
@@ -84,6 +87,19 @@ class RideDatabase {
           );
           await db.execute('DROP INDEX IF EXISTS idx_track_points_ride_id');
         }
+        if (oldVersion < 4) {
+          await db.execute(
+            'ALTER TABLE rides ADD COLUMN elevation_loss_meters REAL NOT NULL DEFAULT 0',
+          );
+        }
+        if (oldVersion < 5) {
+          await db.execute(
+            'ALTER TABLE rides ADD COLUMN calories_kcal REAL NOT NULL DEFAULT 0',
+          );
+          await db.execute(
+            'ALTER TABLE rides ADD COLUMN moving_duration_ms INTEGER NOT NULL DEFAULT 0',
+          );
+        }
       },
     );
     _db = db;
@@ -101,6 +117,9 @@ class RideDatabase {
         'avg_speed_mps': ride.avgSpeedMps,
         'max_speed_mps': ride.maxSpeedMps,
         'elevation_gain_meters': ride.elevationGainMeters,
+        'elevation_loss_meters': ride.elevationLossMeters,
+        'calories_kcal': ride.caloriesKcal,
+        'moving_duration_ms': ride.movingDurationMs,
       });
       if (points.isNotEmpty) {
         const chunkSize = 500;
@@ -141,6 +160,10 @@ class RideDatabase {
             avgSpeedMps: (map['avg_speed_mps'] as num).toDouble(),
             maxSpeedMps: (map['max_speed_mps'] as num).toDouble(),
             elevationGainMeters: (map['elevation_gain_meters'] as num).toDouble(),
+            elevationLossMeters:
+                (map['elevation_loss_meters'] as num?)?.toDouble() ?? 0.0,
+            caloriesKcal: (map['calories_kcal'] as num?)?.toDouble() ?? 0.0,
+            movingDurationMs: (map['moving_duration_ms'] as num?)?.toInt() ?? 0,
           ),
         )
         .toList();

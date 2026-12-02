@@ -8,6 +8,7 @@ import '../../domain/repositories/ride_repository.dart';
 import '../bloc/history/history_bloc.dart';
 import '../bloc/history/history_event.dart';
 import '../bloc/ride/ride_bloc.dart';
+import '../widgets/effort_timeline.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/route_canvas.dart';
 
@@ -22,6 +23,7 @@ class RideDetailScreen extends StatefulWidget {
 
 class _RideDetailScreenState extends State<RideDetailScreen> {
   List<TrackPoint> _points = [];
+  double _riderWeightKg = 75.0;
   bool _loading = true;
 
   @override
@@ -31,12 +33,19 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
   }
 
   Future<void> _loadPoints() async {
+    final repo = context.read<RideRepository>();
+    try {
+      _riderWeightKg = await repo.getRiderWeightKg();
+    } catch (_) {
+      // Keep the default rider weight if settings read fails.
+    }
     if (widget.ride.id == null) {
+      if (!mounted) return;
       setState(() => _loading = false);
       return;
     }
     try {
-      final pts = await context.read<RideRepository>().getRidePoints(widget.ride.id!);
+      final pts = await repo.getRidePoints(widget.ride.id!);
       if (!mounted) return;
       setState(() {
         _points = pts;
@@ -198,6 +207,11 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
                           '${RideUnits.speedValue(ride.avgSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}',
                     ),
                     _DetailRow(
+                      label: 'Moving Avg Speed',
+                      value:
+                          '${RideUnits.speedValue(ride.movingAvgSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}',
+                    ),
+                    _DetailRow(
                       label: 'Max Speed',
                       value:
                           '${RideUnits.speedValue(ride.maxSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}',
@@ -206,11 +220,22 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
                       label: 'Elevation Gain',
                       value:
                           '${RideUnits.elevationValue(ride.elevationGainMeters, isMetric: isMetric)} ${RideUnits.elevationUnit(isMetric: isMetric)}',
+                    ),
+                    _DetailRow(
+                      label: 'Elevation Loss',
+                      value:
+                          '${RideUnits.elevationValue(ride.elevationLossMeters, isMetric: isMetric)} ${RideUnits.elevationUnit(isMetric: isMetric)}',
+                    ),
+                    _DetailRow(
+                      label: 'Calories',
+                      value: '${ride.caloriesKcal.round()} kcal',
                       showDivider: false,
                     ),
                   ],
                 ),
               ),
+              const SizedBox(height: 14),
+              EffortTimeline(points: _points, riderWeightKg: _riderWeightKg),
               const SizedBox(height: 14),
               GlassSurface(
                 borderRadius: 22,

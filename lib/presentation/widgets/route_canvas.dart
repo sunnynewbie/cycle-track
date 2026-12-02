@@ -21,10 +21,13 @@ class RouteCanvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mutedText = CupertinoColors.secondaryLabel.resolveFrom(context);
-    final lineColor = CupertinoColors.systemBlue.resolveFrom(context);
+    final startColor = CupertinoColors.systemBlue.resolveFrom(context);
+    final endColor = CupertinoColors.systemPink.resolveFrom(context);
+    final revisitGrid = _RevisitGrid(points);
     final semanticLabel = points.length < 2
         ? emptyLabel
-        : 'GPS route map with ${points.length} recorded points';
+        : 'GPS route map with ${points.length} recorded points'
+            '${revisitGrid.hasAnyRevisit ? ', with some sections ridden more than once' : ''}';
 
     return Semantics(
       label: semanticLabel,
@@ -50,7 +53,12 @@ class RouteCanvas extends StatelessWidget {
                   ),
                 )
               : CustomPaint(
-                  painter: _RoutePainter(points: points, lineColor: lineColor),
+                  painter: _RoutePainter(
+                    points: points,
+                    startColor: startColor,
+                    endColor: endColor,
+                    revisitGrid: revisitGrid,
+                  ),
                   child: const SizedBox.expand(),
                 ),
         ),
@@ -59,11 +67,62 @@ class RouteCanvas extends StatelessWidget {
   }
 }
 
+/// Buckets the full (unsampled) route into a coarse lat/lon grid and counts
+/// fixes per cell, so a repeated lap or an out-and-back can be told apart
+/// from a single pass over the same ground — a flat single-color line can't
+/// show that on its own.
+class _RevisitGrid {
+  _RevisitGrid(List<TrackPoint> points) {
+    if (points.length < 2) return;
+    var minLat = points.first.lat;
+    var maxLat = points.first.lat;
+    var minLon = points.first.lon;
+    var maxLon = points.first.lon;
+    for (final p in points) {
+      if (p.lat < minLat) minLat = p.lat;
+      if (p.lat > maxLat) maxLat = p.lat;
+      if (p.lon < minLon) minLon = p.lon;
+      if (p.lon > maxLon) maxLon = p.lon;
+    }
+    _minLat = minLat;
+    _minLon = minLon;
+    _cellLat = math.max(1e-7, (maxLat - minLat) / 60.0);
+    _cellLon = math.max(1e-7, (maxLon - minLon) / 60.0);
+    for (final p in points) {
+      final key = _keyFor(p.lat, p.lon);
+      _counts[key] = (_counts[key] ?? 0) + 1;
+    }
+  }
+
+  double _minLat = 0.0;
+  double _minLon = 0.0;
+  double _cellLat = 1.0;
+  double _cellLon = 1.0;
+  final Map<int, int> _counts = {};
+
+  int _keyFor(double lat, double lon) {
+    final row = ((lat - _minLat) / _cellLat).floor();
+    final col = ((lon - _minLon) / _cellLon).floor();
+    return row * 100003 + col;
+  }
+
+  bool isRevisited(TrackPoint p) => (_counts[_keyFor(p.lat, p.lon)] ?? 0) > 1;
+
+  bool get hasAnyRevisit => _counts.values.any((c) => c > 1);
+}
+
 class _RoutePainter extends CustomPainter {
-  _RoutePainter({required this.points, required this.lineColor});
+  _RoutePainter({
+    required this.points,
+    required this.startColor,
+    required this.endColor,
+    required this.revisitGrid,
+  });
 
   final List<TrackPoint> points;
-  final Color lineColor;
+  final Color startColor;
+  final Color endColor;
+  final _RevisitGrid revisitGrid;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -98,26 +157,42 @@ class _RoutePainter extends CustomPainter {
       return Offset(x, y);
     }
 
-    final path = Path();
-    final first = project(points.first);
-    path.moveTo(first.dx, first.dy);
     // Cap rendered segments on multi-hour rides so paint stays O(1) bounded.
     final step = points.length > 400 ? (points.length / 400).ceil() : 1;
+    final indices = <int>[0];
     for (var i = step; i < points.length - 1; i += step) {
-      final pt = project(points[i]);
-      path.lineTo(pt.dx, pt.dy);
+      indices.add(i);
     }
+    indices.add(points.length - 1);
+    final lastIndex = points.length - 1;
+
+    // Draw each sampled segment on its own, colored by how far along the
+    // ride it falls (direction gradient) and widened where that ground was
+    // covered more than once (revisit emphasis) — together these make a
+    // backtrack or repeated lap visually distinct from a single pass.
+    for (var j = 0; j < indices.length - 1; j++) {
+      final fromIdx = indices[j];
+      final toIdx = indices[j + 1];
+      final from = points[fromIdx];
+      final to = points[toIdx];
+      final t = lastIndex == 0 ? 0.0 : toIdx / lastIndex;
+      final segmentColor = Color.lerp(startColor, endColor, t) ?? startColor;
+      final revisited = revisitGrid.isRevisited(from) || revisitGrid.isRevisited(to);
+
+      final segmentPaint = Paint()
+        ..color = revisited ? segmentColor : segmentColor.withValues(alpha: 0.82)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = revisited ? 6.5 : 4.0
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+
+      final fromPt = project(from);
+      final toPt = project(to);
+      canvas.drawLine(fromPt, toPt, segmentPaint);
+    }
+
+    final first = project(points.first);
     final last = project(points.last);
-    path.lineTo(last.dx, last.dy);
-
-    final strokePaint = Paint()
-      ..color = lineColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.0
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(path, strokePaint);
-
     canvas.drawCircle(first, 5.5, Paint()..color = CupertinoColors.systemGreen);
     canvas.drawCircle(last, 6.0, Paint()..color = CupertinoColors.systemRed);
     canvas.drawCircle(
@@ -132,6 +207,8 @@ class _RoutePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RoutePainter oldDelegate) {
-    return oldDelegate.points != points || oldDelegate.lineColor != lineColor;
+    return oldDelegate.points != points ||
+        oldDelegate.startColor != startColor ||
+        oldDelegate.endColor != endColor;
   }
 }

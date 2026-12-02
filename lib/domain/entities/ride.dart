@@ -9,6 +9,8 @@ class TrackPoint extends Equatable {
     required this.speedMps,
     required this.accuracy,
     required this.timestampMs,
+    this.verticalAccuracy,
+    this.speedAccuracy,
   });
 
   final double lat;
@@ -18,8 +20,24 @@ class TrackPoint extends Equatable {
   final double accuracy;
   final int timestampMs;
 
+  /// Vertical accuracy in meters (Android API 26+). Null when unavailable,
+  /// meaning altitude quality for this fix is unknown rather than good.
+  final double? verticalAccuracy;
+
+  /// Speed accuracy in m/s (Android API 26+). Null when unavailable.
+  final double? speedAccuracy;
+
   @override
-  List<Object?> get props => [lat, lon, altitude, speedMps, accuracy, timestampMs];
+  List<Object?> get props => [
+        lat,
+        lon,
+        altitude,
+        speedMps,
+        accuracy,
+        timestampMs,
+        verticalAccuracy,
+        speedAccuracy,
+      ];
 }
 
 /// Persisted summary of a completed bicycle ride.
@@ -33,6 +51,9 @@ class Ride extends Equatable {
     required this.avgSpeedMps,
     required this.maxSpeedMps,
     required this.elevationGainMeters,
+    this.elevationLossMeters = 0.0,
+    this.caloriesKcal = 0.0,
+    this.movingDurationMs = 0,
   });
 
   final int? id;
@@ -43,6 +64,17 @@ class Ride extends Equatable {
   final double avgSpeedMps;
   final double maxSpeedMps;
   final double elevationGainMeters;
+  final double elevationLossMeters;
+  final double caloriesKcal;
+  final int movingDurationMs;
+
+  /// Distance ÷ moving time only (excludes stationary time) — a more honest
+  /// "how fast was I actually riding" figure than [avgSpeedMps].
+  double get movingAvgSpeedMps {
+    final secs = movingDurationMs / 1000.0;
+    if (secs <= 0) return 0.0;
+    return distanceMeters / secs;
+  }
 
   @override
   List<Object?> get props => [
@@ -54,5 +86,8 @@ class Ride extends Equatable {
         avgSpeedMps,
         maxSpeedMps,
         elevationGainMeters,
+        elevationLossMeters,
+        caloriesKcal,
+        movingDurationMs,
       ];
 }

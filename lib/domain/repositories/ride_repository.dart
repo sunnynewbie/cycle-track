@@ -33,6 +33,11 @@ abstract class RideRepository {
   Future<bool> getIsMetric();
   Future<void> setIsMetric(bool isMetric);
 
+  /// Rider weight in kilograms, used to estimate power/calories. Defaults to
+  /// 75kg (a rough population average) until the rider sets their own.
+  Future<double> getRiderWeightKg();
+  Future<void> setRiderWeightKg(double weightKg);
+
   Future<int> saveRide(Ride ride, List<TrackPoint> points);
   Future<List<Ride>> listRides();
   Future<List<TrackPoint>> getRidePoints(int rideId);
