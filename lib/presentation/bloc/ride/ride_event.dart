@@ -37,6 +37,15 @@ final class RideUnitsToggled extends RideEvent {
   const RideUnitsToggled();
 }
 
+final class RideWeightChanged extends RideEvent {
+  const RideWeightChanged(this.weightKg);
+
+  final double weightKg;
+
+  @override
+  List<Object?> get props => [weightKg];
+}
+
 final class RideFullScreenToggled extends RideEvent {
   const RideFullScreenToggled();
 }

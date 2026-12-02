@@ -8,6 +8,7 @@ import '../bloc/history/history_state.dart';
 import '../bloc/ride/ride_bloc.dart';
 import '../bloc/ride/ride_state.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/history_stats_card.dart';
 import '../widgets/live_activity_pill.dart';
 import 'ride_detail_screen.dart';
 
@@ -57,6 +58,26 @@ class HistoryScreen extends StatelessWidget {
             ),
             BlocBuilder<HistoryBloc, HistoryState>(
               builder: (context, historyState) {
+                if (historyState.status != HistoryStatus.ready ||
+                    historyState.rides.isEmpty) {
+                  return const SliverToBoxAdapter(child: SizedBox.shrink());
+                }
+                return SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: BlocSelector<RideBloc, RideState, bool>(
+                      selector: (state) => state.isMetric,
+                      builder: (context, isMetric) => HistoryStatsCard(
+                        rides: historyState.rides,
+                        isMetric: isMetric,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            BlocBuilder<HistoryBloc, HistoryState>(
+              builder: (context, historyState) {
                 if (historyState.status == HistoryStatus.loading ||
                     historyState.status == HistoryStatus.initial) {
                   return const SliverFillRemaining(
@@ -89,27 +110,23 @@ class HistoryScreen extends StatelessWidget {
                             const SizedBox(height: 12),
                             GlassSurface(
                               borderRadius: 999,
-                              tintColor: CupertinoColors.systemBlue.withValues(alpha: 0.35),
+                              fillColor: CupertinoColors.systemBlue
+                                  .resolveFrom(context)
+                                  .withValues(alpha: isDark ? 0.55 : 0.42),
                               interactive: true,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: CupertinoColors.systemBlue.withValues(alpha: 0.82),
-                                  borderRadius: BorderRadius.circular(999),
+                              child: CupertinoButton(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                  vertical: 12,
                                 ),
-                                child: CupertinoButton(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                    vertical: 12,
-                                  ),
-                                  borderRadius: BorderRadius.circular(999),
-                                  onPressed: () =>
-                                      context.read<HistoryBloc>().add(const HistoryLoaded()),
-                                  child: const Text(
-                                    'Retry',
-                                    style: TextStyle(
-                                      color: CupertinoColors.white,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                borderRadius: BorderRadius.circular(999),
+                                onPressed: () =>
+                                    context.read<HistoryBloc>().add(const HistoryLoaded()),
+                                child: const Text(
+                                  'Retry',
+                                  style: TextStyle(
+                                    color: CupertinoColors.white,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ),

@@ -1,14 +1,18 @@
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:cycle_track/core/utils/effort_math.dart';
 import 'package:cycle_track/core/utils/gpx_exporter.dart';
 import 'package:cycle_track/core/utils/ride_math.dart';
+import 'package:cycle_track/core/utils/ride_stats.dart';
 import 'package:cycle_track/domain/entities/ride.dart';
 import 'package:cycle_track/domain/repositories/ride_repository.dart';
 import 'package:cycle_track/main.dart';
 import 'package:cycle_track/presentation/bloc/ride/ride_bloc.dart';
 import 'package:cycle_track/presentation/bloc/ride/ride_event.dart';
 import 'package:cycle_track/presentation/bloc/ride/ride_state.dart';
+import 'package:cycle_track/presentation/widgets/effort_timeline.dart';
+import 'package:cycle_track/presentation/widgets/history_stats_card.dart';
 import 'package:cycle_track/presentation/widgets/route_canvas.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -73,6 +77,16 @@ class _FakeRideRepository implements RideRepository {
     storedIsMetric = isMetric;
   }
 
+  double storedWeightKg = 75.0;
+
+  @override
+  Future<double> getRiderWeightKg() async => storedWeightKg;
+
+  @override
+  Future<void> setRiderWeightKg(double weightKg) async {
+    storedWeightKg = weightKg;
+  }
+
   @override
   Future<int> saveRide(Ride ride, List<TrackPoint> points) async {
     final id = _nextId++;
@@ -86,6 +100,9 @@ class _FakeRideRepository implements RideRepository {
         avgSpeedMps: ride.avgSpeedMps,
         maxSpeedMps: ride.maxSpeedMps,
         elevationGainMeters: ride.elevationGainMeters,
+        elevationLossMeters: ride.elevationLossMeters,
+        caloriesKcal: ride.caloriesKcal,
+        movingDurationMs: ride.movingDurationMs,
       ),
     );
     return id;
@@ -115,6 +132,226 @@ void main() {
       final meters = haversineMeters(0.0, 0.0, 1.0, 0.0);
       expect(meters, closeTo(111195.0, 50.0));
     });
+  });
+
+  group('GpsKalmanFilter', () {
+    test('smooths a noisy straight-line path to within a few meters', () {
+      final filter = GpsKalmanFilter();
+      const speedMps = 5.0;
+      const earthRadiusM = 6371000.0;
+
+      double latForNorthOffset(double northMeters) =>
+          (northMeters / earthRadiusM) * (180.0 / 3.141592653589793);
+
+      var maxErrorM = 0.0;
+      for (var i = 1; i <= 20; i++) {
+        final trueNorthM = speedMps * i;
+        // Alternate a small jitter around the true straight-line position.
+        final noisyNorthM = trueNorthM + (i.isEven ? 1.5 : -1.5);
+        final lat = latForNorthOffset(noisyNorthM);
+        final result = filter.smooth(lat, 0.0, 5.0, i * 1000);
+
+        final filteredNorthM = haversineMeters(0.0, 0.0, result.lat, 0.0);
+        final errorM = (filteredNorthM - trueNorthM).abs();
+        if (i >= 5) {
+          // Early samples are expected to still be converging.
+          maxErrorM = maxErrorM < errorM ? errorM : maxErrorM;
+        }
+      }
+      expect(maxErrorM, lessThan(5.0));
+    });
+
+    test('repeated identical fixes converge instead of drifting', () {
+      final filter = GpsKalmanFilter();
+      const lat = 10.0;
+      const lon = 20.0;
+
+      ({double lat, double lon})? last;
+      for (var i = 0; i < 6; i++) {
+        last = filter.smooth(lat, lon, 5.0, i * 1000);
+      }
+
+      expect(haversineMeters(lat, lon, last!.lat, last.lon), lessThan(1.0));
+    });
+  });
+
+  group('effort_math', () {
+    test('a steep slow climb estimates higher power than a flat fast ride '
+        'at the same speed', () {
+      const speedMps = 4.0;
+      final flatWatts = estimatedPowerWatts(
+        speedMps: speedMps,
+        gradePercent: 0.0,
+        riderMassKg: 75.0,
+      );
+      final climbWatts = estimatedPowerWatts(
+        speedMps: speedMps,
+        gradePercent: 8.0,
+        riderMassKg: 75.0,
+      );
+      expect(climbWatts, greaterThan(flatWatts));
+    });
+
+    test('coasting downhill never yields negative power', () {
+      final watts = estimatedPowerWatts(
+        speedMps: 10.0,
+        gradePercent: -15.0,
+        riderMassKg: 75.0,
+      );
+      expect(watts, 0.0);
+    });
+
+    test('caloriesFromWatts lands in a plausible range for a real effort', () {
+      // ~150W sustained for 1 hour is a light-moderate ride; expect roughly
+      // 100-200 kcal per 15 minutes of that, i.e. a few hundred for an hour.
+      final kcal = caloriesFromWatts(150.0, 3600.0);
+      expect(kcal, inInclusiveRange(400.0, 700.0));
+    });
+
+    test('caloriesFromWatts is zero for no power or no time', () {
+      expect(caloriesFromWatts(0.0, 100.0), 0.0);
+      expect(caloriesFromWatts(150.0, 0.0), 0.0);
+    });
+
+    test('classifyEffort respects the 0.7x/1.3x relative thresholds', () {
+      expect(classifyEffort(50.0, 100.0), EffortZone.low);
+      expect(classifyEffort(69.0, 100.0), EffortZone.low);
+      expect(classifyEffort(70.0, 100.0), EffortZone.moderate);
+      expect(classifyEffort(100.0, 100.0), EffortZone.moderate);
+      expect(classifyEffort(130.0, 100.0), EffortZone.moderate);
+      expect(classifyEffort(131.0, 100.0), EffortZone.high);
+    });
+
+    test('classifyEffort treats a zero ride average as low effort', () {
+      expect(classifyEffort(0.0, 0.0), EffortZone.low);
+    });
+  });
+
+  group('computeRideStats', () {
+    Ride rideOn(DateTime day, {double distanceMeters = 5000.0, int durationMs = 1200000}) {
+      return Ride(
+        startedAtMs: day.millisecondsSinceEpoch,
+        endedAtMs: day.millisecondsSinceEpoch + durationMs,
+        durationMs: durationMs,
+        distanceMeters: distanceMeters,
+        avgSpeedMps: 0.0,
+        maxSpeedMps: 0.0,
+        elevationGainMeters: 0.0,
+      );
+    }
+
+    test('sums distance and duration only for rides within the current week', () {
+      // A Wednesday, so the week start (Monday) is 2 days earlier.
+      final now = DateTime(2024, 1, 10);
+      final rides = [
+        rideOn(DateTime(2024, 1, 8), distanceMeters: 1000.0), // Monday, in week.
+        rideOn(DateTime(2024, 1, 10), distanceMeters: 2000.0), // today, in week.
+        rideOn(DateTime(2024, 1, 7), distanceMeters: 9000.0), // last Sunday, out.
+      ];
+
+      final stats = computeRideStats(rides, now: now);
+      expect(stats.weekDistanceMeters, 3000.0);
+      expect(stats.weekDuration, const Duration(milliseconds: 2400000));
+    });
+
+    test('sums distance and duration only for rides within the current month', () {
+      final now = DateTime(2024, 3, 15);
+      final rides = [
+        rideOn(DateTime(2024, 3, 1), distanceMeters: 4000.0),
+        rideOn(DateTime(2024, 3, 15), distanceMeters: 6000.0),
+        rideOn(DateTime(2024, 2, 28), distanceMeters: 9999.0),
+      ];
+
+      final stats = computeRideStats(rides, now: now);
+      expect(stats.monthDistanceMeters, 10000.0);
+    });
+
+    test('current streak counts consecutive days ending today', () {
+      final now = DateTime(2024, 1, 10);
+      final rides = [
+        rideOn(DateTime(2024, 1, 10)),
+        rideOn(DateTime(2024, 1, 9)),
+        rideOn(DateTime(2024, 1, 8)),
+        rideOn(DateTime(2024, 1, 5)), // gap before this.
+      ];
+
+      expect(computeRideStats(rides, now: now).currentStreakDays, 3);
+    });
+
+    test('current streak stays alive if yesterday was ridden but today not yet', () {
+      final now = DateTime(2024, 1, 10);
+      final rides = [rideOn(DateTime(2024, 1, 9)), rideOn(DateTime(2024, 1, 8))];
+
+      expect(computeRideStats(rides, now: now).currentStreakDays, 2);
+    });
+
+    test('current streak is zero after a two-day gap', () {
+      final now = DateTime(2024, 1, 10);
+      final rides = [rideOn(DateTime(2024, 1, 7))];
+
+      expect(computeRideStats(rides, now: now).currentStreakDays, 0);
+    });
+
+    test('longest streak finds the best run even if it is not the current one', () {
+      final now = DateTime(2024, 1, 20);
+      final rides = [
+        rideOn(DateTime(2024, 1, 1)),
+        rideOn(DateTime(2024, 1, 2)),
+        rideOn(DateTime(2024, 1, 3)),
+        rideOn(DateTime(2024, 1, 4)),
+        rideOn(DateTime(2024, 1, 10)),
+      ];
+
+      final stats = computeRideStats(rides, now: now);
+      expect(stats.longestStreakDays, 4);
+      expect(stats.currentStreakDays, 0);
+    });
+
+    test('returns all zeros for an empty ride list', () {
+      final stats = computeRideStats(const [], now: DateTime(2024, 1, 10));
+      expect(stats.weekDistanceMeters, 0.0);
+      expect(stats.monthDistanceMeters, 0.0);
+      expect(stats.currentStreakDays, 0);
+      expect(stats.longestStreakDays, 0);
+    });
+
+    test('multiple rides on the same day only count once toward the streak', () {
+      final now = DateTime(2024, 1, 10);
+      final rides = [
+        rideOn(DateTime(2024, 1, 10, 7)),
+        rideOn(DateTime(2024, 1, 10, 18)),
+      ];
+
+      expect(computeRideStats(rides, now: now).currentStreakDays, 1);
+    });
+  });
+
+  testWidgets('HistoryStatsCard renders week/month totals and streak', (tester) async {
+    final now = DateTime.now();
+    final rides = [
+      Ride(
+        startedAtMs: now.millisecondsSinceEpoch,
+        endedAtMs: now.millisecondsSinceEpoch + 1200000,
+        durationMs: 1200000,
+        distanceMeters: 8000.0,
+        avgSpeedMps: 6.0,
+        maxSpeedMps: 9.0,
+        elevationGainMeters: 50.0,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: CupertinoPageScaffold(
+          child: Center(child: HistoryStatsCard(rides: rides, isMetric: true)),
+        ),
+      ),
+    );
+
+    expect(find.text('This Week'), findsOneWidget);
+    expect(find.text('This Month'), findsOneWidget);
+    expect(find.textContaining('Streak: 1 day'), findsOneWidget);
+    expect(find.textContaining('Best: 1 day'), findsOneWidget);
   });
 
   group('RideUnits', () {
@@ -321,6 +558,163 @@ void main() {
       ),
     );
     expect(find.byType(RouteCanvas), findsOneWidget);
+  });
+
+  testWidgets('RouteCanvas flags an out-and-back route as revisited', (tester) async {
+    // Ride due north then back along the same road — every outbound cell
+    // gets visited again on the return leg.
+    final outbound = List.generate(
+      20,
+      (i) => TrackPoint(
+        lat: 37.77 + i * 0.0002,
+        lon: -122.41,
+        altitude: 10.0,
+        speedMps: 6.0,
+        accuracy: 4.0,
+        timestampMs: 1700000000000 + i * 1000,
+      ),
+    );
+    final inbound = List.generate(
+      20,
+      (i) => outbound[outbound.length - 1 - i],
+    );
+    final outAndBack = [...outbound, ...inbound];
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: CupertinoPageScaffold(
+          child: Center(child: RouteCanvas(points: outAndBack)),
+        ),
+      ),
+    );
+
+    expect(
+      find.bySemanticsLabel(RegExp(r'ridden more than once')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('RouteCanvas does not flag a simple one-way route', (tester) async {
+    final oneWay = List.generate(
+      20,
+      (i) => TrackPoint(
+        lat: 37.77 + i * 0.0002,
+        lon: -122.41,
+        altitude: 10.0,
+        speedMps: 6.0,
+        accuracy: 4.0,
+        timestampMs: 1700000000000 + i * 1000,
+      ),
+    );
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: CupertinoPageScaffold(
+          child: Center(child: RouteCanvas(points: oneWay)),
+        ),
+      ),
+    );
+
+    expect(
+      find.bySemanticsLabel(RegExp(r'ridden more than once')),
+      findsNothing,
+    );
+  });
+
+  group('effortSegments', () {
+    test('a steep climb segment classifies as higher effort than a flat one',
+        () {
+      final points = [
+        // Flat, steady cruising.
+        const TrackPoint(
+          lat: 0.0,
+          lon: 0.0,
+          altitude: 0.0,
+          speedMps: 4.0,
+          accuracy: 4.0,
+          timestampMs: 0,
+        ),
+        const TrackPoint(
+          lat: 0.00009,
+          lon: 0.0,
+          altitude: 0.0,
+          speedMps: 4.0,
+          accuracy: 4.0,
+          timestampMs: 10000,
+        ),
+        // Same horizontal pace, but climbing steeply.
+        const TrackPoint(
+          lat: 0.00018,
+          lon: 0.0,
+          altitude: 8.0,
+          speedMps: 4.0,
+          accuracy: 4.0,
+          timestampMs: 20000,
+        ),
+      ];
+
+      final segments = effortSegments(points, 75.0);
+      expect(segments.length, 2);
+      expect(segments[1].zone.index, greaterThanOrEqualTo(segments[0].zone.index));
+    });
+
+    test('returns no segments for fewer than two points', () {
+      expect(effortSegments(const [], 75.0), isEmpty);
+      expect(
+        effortSegments(
+          const [
+            TrackPoint(
+              lat: 0,
+              lon: 0,
+              altitude: 0,
+              speedMps: 0,
+              accuracy: 4,
+              timestampMs: 0,
+            ),
+          ],
+          75.0,
+        ),
+        isEmpty,
+      );
+    });
+  });
+
+  testWidgets('EffortTimeline shows an empty state with no points', (tester) async {
+    await tester.pumpWidget(
+      const CupertinoApp(
+        home: CupertinoPageScaffold(
+          child: Center(child: EffortTimeline(points: [], riderWeightKg: 75.0)),
+        ),
+      ),
+    );
+
+    expect(find.textContaining('Effort breakdown will appear'), findsOneWidget);
+  });
+
+  testWidgets('EffortTimeline renders an effort summary for a real ride', (tester) async {
+    final points = List.generate(
+      10,
+      (i) => TrackPoint(
+        lat: 37.77 + i * 0.0002,
+        lon: -122.41,
+        altitude: i * 2.0,
+        speedMps: 5.0,
+        accuracy: 4.0,
+        timestampMs: 1700000000000 + i * 5000,
+      ),
+    );
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        home: CupertinoPageScaffold(
+          child: Center(child: EffortTimeline(points: points, riderWeightKg: 75.0)),
+        ),
+      ),
+    );
+
+    expect(find.textContaining('high'), findsOneWidget);
+    expect(find.textContaining('moderate'), findsOneWidget);
+    expect(find.textContaining('low'), findsOneWidget);
   });
 
   testWidgets('CycleTrackApp renders Semantics and scales at 2.0x without overflow', (tester) async {

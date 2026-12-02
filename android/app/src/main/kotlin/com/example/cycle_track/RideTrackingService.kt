@@ -19,6 +19,14 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 
 /** Foreground service with CPU wake-lock, provider fallback, and Live-Update notification. */
 class RideTrackingService : Service(), LocationListener {
@@ -55,9 +63,27 @@ class RideTrackingService : Service(), LocationListener {
     private var segmentStartMs: Long = 0L
     private var lastSummaryText: String = "Tracking your ride..."
 
+    // Fused Location (fuses GPS/Wi-Fi/cell, warms up faster, degrades more
+    // gracefully indoors) is used whenever Google Play services is present;
+    // devices without it transparently keep using raw LocationManager below.
+    private var useFusedLocation = false
+    private var fusedClient: FusedLocationProviderClient? = null
+    private val fusedCallback = object : LocationCallback() {
+        override fun onLocationResult(result: LocationResult) {
+            if (!isRunning || isPaused) return
+            val location = result.lastLocation ?: return
+            onLocationUpdate?.invoke(locationToPayload(location))
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        useFusedLocation = GoogleApiAvailability.getInstance()
+            .isGooglePlayServicesAvailable(this) == ConnectionResult.SUCCESS
+        if (useFusedLocation) {
+            fusedClient = LocationServices.getFusedLocationProviderClient(this)
+        }
         createNotificationChannel()
     }
 
@@ -73,6 +99,7 @@ class RideTrackingService : Service(), LocationListener {
                 lastSummaryText = "Tracking your ride..."
                 acquireWakeLock()
                 startForegroundWithNotification(lastSummaryText)
+                seedWithLastKnownLocation()
                 startLocationUpdates()
             }
             ACTION_PAUSE -> {
@@ -125,7 +152,11 @@ class RideTrackingService : Service(), LocationListener {
 
     override fun onLocationChanged(location: Location) {
         if (!isRunning || isPaused) return
-        val payload = mapOf<String, Any>(
+        onLocationUpdate?.invoke(locationToPayload(location))
+    }
+
+    private fun locationToPayload(location: Location): Map<String, Any> {
+        val payload = mutableMapOf<String, Any>(
             "lat" to location.latitude,
             "lon" to location.longitude,
             "altitude" to location.altitude,
@@ -133,9 +164,20 @@ class RideTrackingService : Service(), LocationListener {
             "accuracy" to if (location.hasAccuracy()) location.accuracy.toDouble() else 999.0,
             "timestampMs" to location.time,
         )
-        onLocationUpdate?.invoke(payload)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (location.hasVerticalAccuracy()) {
+                payload["verticalAccuracy"] = location.verticalAccuracyMeters.toDouble()
+            }
+            if (location.hasSpeedAccuracy()) {
+                payload["speedAccuracy"] = location.speedAccuracyMetersPerSecond.toDouble()
+            }
+        }
+        return payload
     }
 
+    // Only fire for the legacy LocationManager path below — FusedLocationProviderClient
+    // has no equivalent callback, so on that path a mid-ride GPS toggle-off simply
+    // stops producing fixes until the ride is stopped/restarted.
     override fun onProviderDisabled(provider: String) {
         if (!isRunning || isPaused) return
         if (provider == LocationManager.GPS_PROVIDER) {
@@ -181,6 +223,52 @@ class RideTrackingService : Service(), LocationListener {
         }
     }
 
+    // Emits a cached fix immediately so the UI isn't blank while waiting for
+    // the first live update — only when it's fresh enough to be trustworthy.
+    private fun seedWithLastKnownLocation() {
+        val fineGranted = ActivityCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted) return
+
+        val maxAgeMs = 2 * 60 * 1000L
+        val now = System.currentTimeMillis()
+
+        val client = fusedClient
+        if (useFusedLocation && client != null) {
+            try {
+                client.lastLocation.addOnSuccessListener { location ->
+                    if (location != null && now - location.time <= maxAgeMs) {
+                        onLocationUpdate?.invoke(locationToPayload(location))
+                    }
+                }
+            } catch (_: SecurityException) {
+                // Permission revoked between the check above and this call; ignore.
+            }
+            return
+        }
+
+        try {
+            val candidates = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            val freshest = candidates
+                .mapNotNull { provider ->
+                    if (locationManager.isProviderEnabled(provider)) {
+                        locationManager.getLastKnownLocation(provider)
+                    } else {
+                        null
+                    }
+                }
+                .filter { now - it.time <= maxAgeMs }
+                .maxByOrNull { it.time }
+            if (freshest != null) {
+                onLocationUpdate?.invoke(locationToPayload(freshest))
+            }
+        } catch (_: SecurityException) {
+            // Permission revoked between the check above and this call; ignore.
+        }
+    }
+
     private fun startLocationUpdates() {
         if (listening) return
         val fineGranted = ActivityCompat.checkSelfPermission(
@@ -188,6 +276,20 @@ class RideTrackingService : Service(), LocationListener {
             Manifest.permission.ACCESS_FINE_LOCATION,
         ) == PackageManager.PERMISSION_GRANTED
         if (!fineGranted) return
+
+        val client = fusedClient
+        if (useFusedLocation && client != null) {
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
+                .setMinUpdateDistanceMeters(3.0f)
+                .build()
+            try {
+                client.requestLocationUpdates(request, fusedCallback, Looper.getMainLooper())
+                listening = true
+            } catch (_: SecurityException) {
+                listening = false
+            }
+            return
+        }
 
         val provider = when {
             locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ->
@@ -216,7 +318,12 @@ class RideTrackingService : Service(), LocationListener {
     private fun stopLocationUpdates() {
         if (!listening) return
         try {
-            locationManager.removeUpdates(this)
+            val client = fusedClient
+            if (useFusedLocation && client != null) {
+                client.removeLocationUpdates(fusedCallback)
+            } else {
+                locationManager.removeUpdates(this)
+            }
         } catch (_: Throwable) {
             // Ignore listener removal errors on teardown.
         } finally {
