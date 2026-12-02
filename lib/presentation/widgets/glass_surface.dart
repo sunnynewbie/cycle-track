@@ -93,6 +93,51 @@ class GlassSurface extends StatelessWidget {
   }
 }
 
+/// A page route for screens built from [GlassSurface] / [GlassAmbientBackground].
+///
+/// [CupertinoPageRoute]'s default slide transition moves the whole page via a
+/// [Transform], but the liquid-glass renderer's backdrop capture doesn't track
+/// that transform mid-animation: only the portion of each glass card still
+/// inside the old capture bounds gets blurred, and the rest paints as a flat,
+/// shadowless black slab until the animation settles. A plain fade never
+/// transforms the page, so the glass renders correctly for every frame.
+class GlassPageRoute<T> extends PageRoute<T> {
+  GlassPageRoute({required this.builder, super.settings});
+
+  final WidgetBuilder builder;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 260);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    return builder(context);
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return FadeTransition(opacity: animation, child: child);
+  }
+}
+
 /// Adds the soft ambient shadow and thin top specular highlight that real
 /// iOS 26 Liquid Glass elements use to read as lifted, lit glass rather than
 /// a flat panel.
