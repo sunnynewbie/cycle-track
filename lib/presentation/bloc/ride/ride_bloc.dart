@@ -5,6 +5,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/utils/effort_math.dart';
 import '../../../core/utils/ride_math.dart';
+import '../../../core/utils/run_math.dart';
+import '../../../domain/entities/activity_type.dart';
+import '../../../domain/entities/heart_rate_reading.dart';
 import '../../../domain/entities/ride.dart';
 import '../../../domain/repositories/ride_repository.dart';
 import 'ride_event.dart';
@@ -14,6 +17,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
   RideBloc({required this._repository}) : super(const RideState()) {
     on<RideInitialized>(_onInitialized);
     on<RideStarted>(_onStarted);
+    on<RideActivityTypeChanged>(_onActivityTypeChanged);
     on<RidePaused>(_onPaused);
     on<RideResumed>(_onResumed);
     on<RideStopped>(_onStopped);
@@ -26,6 +30,20 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     on<RideLocationReceived>(_onLocationReceived);
     on<RideLocationStreamFailed>(_onLocationStreamFailed);
     on<RideTicked>(_onTicked);
+    on<RideHeartRateReceived>(_onHeartRateReceived);
+    on<RideSensorConnectionChanged>(_onSensorConnectionChanged);
+    on<RideSensorConnectRequested>(_onSensorConnectRequested);
+    on<RideSensorDisconnectRequested>(_onSensorDisconnectRequested);
+
+    // The BLE sensor connection is independent of ride recording — a rider
+    // may pair it from Settings before ever starting a ride — so these
+    // subscribe for the bloc's whole lifetime rather than per-ride.
+    _heartRateSub = _repository.heartRateStream.listen(
+      (reading) => add(RideHeartRateReceived(reading)),
+    );
+    _sensorConnectionSub = _repository.sensorConnectionState.listen(
+      (connected) => add(RideSensorConnectionChanged(connected)),
+    );
   }
 
   final RideRepository _repository;
@@ -40,8 +58,12 @@ class RideBloc extends Bloc<RideEvent, RideState> {
   TrackPoint? _lastRawPoint;
   Timer? _ticker;
   StreamSubscription<TrackPoint>? _locationSub;
+  StreamSubscription<HeartRateReading>? _heartRateSub;
+  StreamSubscription<bool>? _sensorConnectionSub;
   final GpsKalmanFilter _gpsFilter = GpsKalmanFilter();
   double _riderWeightKg = 75.0;
+  int _heartRateSampleSum = 0;
+  int _heartRateSampleCount = 0;
 
   static const _staleFixTimeout = Duration(seconds: 5);
   static const _weakSignalThreshold = 3;
@@ -69,6 +91,14 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     } catch (_) {
       // Keep the default rider weight if settings read fails.
     }
+  }
+
+  void _onActivityTypeChanged(
+    RideActivityTypeChanged event,
+    Emitter<RideState> emit,
+  ) {
+    if (state.status != RideStatus.idle) return;
+    emit(state.copyWith(activityType: event.activityType));
   }
 
   Future<void> _onStarted(RideStarted event, Emitter<RideState> emit) async {
@@ -108,6 +138,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         isMetric: state.isMetric,
         isFullScreen: state.isFullScreen,
         riderWeightKg: state.riderWeightKg,
+        isSensorConnected: state.isSensorConnected,
+        activityType: state.activityType,
       ),
     );
   }
@@ -177,6 +209,9 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         elevationLossMeters: state.elevationLossMeters,
         caloriesKcal: state.caloriesKcal,
         movingDurationMs: state.movingDurationMs,
+        avgHeartRateBpm: state.avgHeartRateBpm?.round(),
+        maxHeartRateBpm: state.maxHeartRateBpm,
+        activityType: state.activityType,
       );
       try {
         final id = await _repository.saveRide(ride, state.points);
@@ -192,6 +227,9 @@ class RideBloc extends Bloc<RideEvent, RideState> {
           elevationLossMeters: ride.elevationLossMeters,
           caloriesKcal: ride.caloriesKcal,
           movingDurationMs: ride.movingDurationMs,
+          avgHeartRateBpm: ride.avgHeartRateBpm,
+          maxHeartRateBpm: ride.maxHeartRateBpm,
+          activityType: ride.activityType,
         );
       } catch (e) {
         saveError = 'Could not save ride: $e';
@@ -207,6 +245,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         riderWeightKg: state.riderWeightKg,
         lastSavedRide: savedRide,
         errorMessage: saveError,
+        isSensorConnected: state.isSensorConnected,
+        activityType: state.activityType,
       ),
     );
   }
@@ -228,6 +268,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         isMetric: state.isMetric,
         isFullScreen: state.isFullScreen,
         riderWeightKg: state.riderWeightKg,
+        isSensorConnected: state.isSensorConnected,
+        activityType: state.activityType,
       ),
     );
   }
@@ -335,8 +377,13 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     }
     _consecutiveWeakFixes = 0;
 
-    const minCyclingSpeedMps = 1.2; // ~4.3 km/h; filters standing/walking drift.
-    const maxCyclingSpeedMps = 35.0; // ~126 km/h; filters GPS teleport spikes.
+    final isCycling = state.activityType == ActivityType.cycling;
+    // Cycling and run/walk sit on very different speed ranges, so each gets
+    // its own drift/teleport filter thresholds rather than one compromise
+    // range that would either reject real walking or admit GPS noise as
+    // "movement" for a stationary cyclist.
+    final minMovementSpeedMps = isCycling ? 1.2 : runWalkMinSpeedMps;
+    final maxMovementSpeedMps = isCycling ? 35.0 : runWalkMaxSpeedMps;
 
     // Distance/movement math always runs on the raw fix — smoothing is
     // applied only to the point stored for the route trace/GPX export below,
@@ -351,13 +398,13 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       final impliedSpeed = dtSec > 0 ? segmentM / dtSec : 0.0;
       final minMoveM = math.max(3.0, math.min(8.0, raw.accuracy * 0.4));
 
-      if (dtSec > 0 && impliedSpeed > maxCyclingSpeedMps) {
+      if (dtSec > 0 && impliedSpeed > maxMovementSpeedMps) {
         emit(state.copyWith(lastAccuracyMeters: raw.accuracy, isWeakSignal: false));
         return;
       }
 
       final isMoving = segmentM >= minMoveM &&
-          (raw.speedMps >= minCyclingSpeedMps || impliedSpeed >= minCyclingSpeedMps);
+          (raw.speedMps >= minMovementSpeedMps || impliedSpeed >= minMovementSpeedMps);
       if (!isMoving) {
         // Stationary GPS drift: clamp speed to 0 and do not append drifted point.
         _lastAcceptedFixAt = DateTime.now();
@@ -373,20 +420,25 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       distance += segmentM;
 
       if (dtSec > 0) {
-        final gradePercent = (raw.altitude - prevRaw.altitude) / segmentM * 100.0;
-        final speedForPower = impliedSpeed > 0 ? impliedSpeed : raw.speedMps;
-        final powerWatts = estimatedPowerWatts(
-          speedMps: speedForPower,
-          gradePercent: gradePercent,
-          riderMassKg: _riderWeightKg,
-        );
-        calories += caloriesFromWatts(powerWatts, dtSec);
+        final speedForEffort = impliedSpeed > 0 ? impliedSpeed : raw.speedMps;
+        if (isCycling) {
+          final gradePercent = (raw.altitude - prevRaw.altitude) / segmentM * 100.0;
+          final powerWatts = estimatedPowerWatts(
+            speedMps: speedForEffort,
+            gradePercent: gradePercent,
+            riderMassKg: _riderWeightKg,
+          );
+          calories += caloriesFromWatts(powerWatts, dtSec);
+        } else {
+          final met = metFromSpeed(speedForEffort);
+          calories += caloriesFromMet(met, _riderWeightKg, dtSec);
+        }
         movingDurationMs += (dtSec * 1000).round();
       }
     }
 
-    final validSpeed = raw.speedMps >= minCyclingSpeedMps &&
-            raw.speedMps <= maxCyclingSpeedMps
+    final validSpeed = raw.speedMps >= minMovementSpeedMps &&
+            raw.speedMps <= maxMovementSpeedMps
         ? raw.speedMps
         : 0.0;
 
@@ -461,6 +513,64 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     }
   }
 
+  void _onHeartRateReceived(
+    RideHeartRateReceived event,
+    Emitter<RideState> emit,
+  ) {
+    final bpm = event.reading.bpm;
+    var next = state.copyWith(currentHeartRateBpm: bpm);
+    if (state.status == RideStatus.recording) {
+      _heartRateSampleSum += bpm;
+      _heartRateSampleCount++;
+      final avg = _heartRateSampleSum / _heartRateSampleCount;
+      final max = bpm > (state.maxHeartRateBpm ?? 0) ? bpm : state.maxHeartRateBpm;
+      next = next.copyWith(avgHeartRateBpm: avg, maxHeartRateBpm: max);
+    }
+    emit(next);
+  }
+
+  void _onSensorConnectionChanged(
+    RideSensorConnectionChanged event,
+    Emitter<RideState> emit,
+  ) {
+    emit(
+      state.copyWith(
+        isSensorConnected: event.connected,
+        clearCurrentHeartRate: !event.connected,
+      ),
+    );
+  }
+
+  Future<void> _onSensorConnectRequested(
+    RideSensorConnectRequested event,
+    Emitter<RideState> emit,
+  ) async {
+    try {
+      var hasPerm = await _repository.checkBlePermission();
+      if (!hasPerm) {
+        hasPerm = await _repository.requestBlePermission();
+      }
+      if (!hasPerm) {
+        emit(state.copyWith(errorMessage: 'Bluetooth permission is required to pair a sensor.'));
+        return;
+      }
+      await _repository.connectSensor(event.address);
+    } catch (e) {
+      emit(state.copyWith(errorMessage: 'Could not connect to sensor: $e'));
+    }
+  }
+
+  Future<void> _onSensorDisconnectRequested(
+    RideSensorDisconnectRequested event,
+    Emitter<RideState> emit,
+  ) async {
+    try {
+      await _repository.disconnectSensor();
+    } catch (_) {
+      // Non-fatal; connection-state stream will reflect reality regardless.
+    }
+  }
+
   void _startTicker() {
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -483,12 +593,16 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     _consecutiveWeakFixes = 0;
     _lastRawPoint = null;
     _gpsFilter.reset();
+    _heartRateSampleSum = 0;
+    _heartRateSampleCount = 0;
   }
 
   @override
   Future<void> close() async {
     _stopTicker();
     await _locationSub?.cancel();
+    await _heartRateSub?.cancel();
+    await _sensorConnectionSub?.cancel();
     return super.close();
   }
 }

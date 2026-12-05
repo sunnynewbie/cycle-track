@@ -1,3 +1,4 @@
+import '../entities/heart_rate_reading.dart';
 import '../entities/ride.dart';
 
 enum LocationReadinessIssue { permissionDenied, gpsDisabled }
@@ -27,7 +28,11 @@ abstract class RideRepository {
   Future<void> resumeTracking();
   Future<void> stopTracking();
   Future<void> updateLiveNotification(String summary);
-  Future<void> shareGpx(String fileName, String content);
+  Future<void> shareGpx(
+    String fileName,
+    String content, {
+    String mimeType = 'application/gpx+xml',
+  });
   Stream<TrackPoint> get locationStream;
 
   Future<bool> getIsMetric();
@@ -42,4 +47,17 @@ abstract class RideRepository {
   Future<List<Ride>> listRides();
   Future<List<TrackPoint>> getRidePoints(int rideId);
   Future<void> deleteRide(int rideId);
+
+  // --- BLE heart-rate sensor ---
+  Future<bool> checkBlePermission();
+  Future<bool> requestBlePermission();
+  Future<bool> isBluetoothEnabled();
+  Future<void> startSensorScan();
+  Future<void> stopSensorScan();
+  Future<void> connectSensor(String address);
+  Future<void> disconnectSensor();
+  Future<String?> getConnectedSensorAddress();
+  Stream<BleSensorDevice> get sensorScanResults;
+  Stream<HeartRateReading> get heartRateStream;
+  Stream<bool> get sensorConnectionState;
 }

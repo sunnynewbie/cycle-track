@@ -111,10 +111,15 @@ class NativeTrackingChannel {
     }
   }
 
-  Future<void> shareGpx(String fileName, String content) async {
+  Future<void> shareGpx(
+    String fileName,
+    String content, {
+    String mimeType = 'application/gpx+xml',
+  }) async {
     await _method.invokeMethod<bool>('shareGpx', {
       'fileName': fileName,
       'content': content,
+      'mimeType': mimeType,
     });
   }
 

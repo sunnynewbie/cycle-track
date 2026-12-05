@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/utils/ride_math.dart';
+import '../../domain/entities/activity_type.dart';
 import '../../domain/entities/ride.dart';
 import '../bloc/ride/ride_bloc.dart';
 import '../bloc/ride/ride_event.dart';
@@ -102,6 +103,22 @@ class LiveRideScreen extends StatelessWidget {
                                 .add(const RideOpenSettingsRequested()),
                             onDismiss: () =>
                                 context.read<RideBloc>().add(const RideErrorCleared()),
+                          ),
+                        );
+                      },
+                    ),
+                    BlocSelector<RideBloc, RideState, ({RideStatus status, ActivityType activityType})>(
+                      selector: (state) => (status: state.status, activityType: state.activityType),
+                      builder: (context, data) {
+                        if (data.status != RideStatus.idle) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _ActivityTypePicker(
+                            selected: data.activityType,
+                            onSelect: (type) {
+                              HapticFeedback.selectionClick();
+                              context.read<RideBloc>().add(RideActivityTypeChanged(type));
+                            },
                           ),
                         );
                       },
@@ -255,21 +272,27 @@ class LiveRideScreen extends StatelessWidget {
                     BlocSelector<
                       RideBloc,
                       RideState,
-                      ({List<TrackPoint> points, double riderWeightKg})
+                      ({
+                        List<TrackPoint> points,
+                        double riderWeightKg,
+                        ActivityType activityType,
+                      })
                     >(
                       selector: (state) => (
                         points: state.points,
                         riderWeightKg: state.riderWeightKg,
+                        activityType: state.activityType,
                       ),
                       builder: (context, data) => EffortTimeline(
                         points: data.points,
                         riderWeightKg: data.riderWeightKg,
+                        activityType: data.activityType,
                       ),
                     ),
                     const SizedBox(height: 22),
-                    BlocSelector<RideBloc, RideState, RideStatus>(
-                      selector: (state) => state.status,
-                      builder: (context, status) {
+                    BlocSelector<RideBloc, RideState, ({RideStatus status, ActivityType activityType})>(
+                      selector: (state) => (status: state.status, activityType: state.activityType),
+                      builder: (context, data) {
                         final reduceMotion = MediaQuery.disableAnimationsOf(context);
                         return AnimatedSwitcher(
                           duration: reduceMotion
@@ -282,9 +305,10 @@ class LiveRideScreen extends StatelessWidget {
                             child: child,
                           ),
                           child: KeyedSubtree(
-                            key: ValueKey(status),
+                            key: ValueKey(data.status),
                             child: _RideControls(
-                              status: status,
+                              status: data.status,
+                              activityType: data.activityType,
                               onStart: () {
                                 HapticFeedback.mediumImpact();
                                 context.read<RideBloc>().add(const RideStarted());
@@ -591,6 +615,7 @@ class _MetricTile extends StatelessWidget {
 class _RideControls extends StatelessWidget {
   const _RideControls({
     required this.status,
+    required this.activityType,
     required this.onStart,
     required this.onPause,
     required this.onResume,
@@ -598,6 +623,7 @@ class _RideControls extends StatelessWidget {
   });
 
   final RideStatus status;
+  final ActivityType activityType;
   final VoidCallback onStart;
   final VoidCallback onPause;
   final VoidCallback onResume;
@@ -606,8 +632,9 @@ class _RideControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (status == RideStatus.idle) {
+      final label = activityType == ActivityType.cycling ? 'Start Ride' : 'Start Run/Walk';
       return _GlassActionButton(
-        label: 'Start Ride',
+        label: label,
         tint: CupertinoColors.systemBlue,
         onPressed: onStart,
       );
@@ -716,6 +743,45 @@ class _UnitTogglePill extends StatelessWidget {
               onTap: () {
                 if (isMetric) onToggle();
               },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActivityTypePicker extends StatelessWidget {
+  const _ActivityTypePicker({required this.selected, required this.onSelect});
+
+  final ActivityType selected;
+  final ValueChanged<ActivityType> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Activity type, currently ${selected.label}',
+      child: GlassSurface(
+        borderRadius: 999,
+        padding: const EdgeInsets.all(3),
+        interactive: true,
+        child: Row(
+          children: [
+            Expanded(
+              child: _GlassSegment(
+                label: ActivityType.cycling.label,
+                icon: CupertinoIcons.speedometer,
+                selected: selected == ActivityType.cycling,
+                onTap: () => onSelect(ActivityType.cycling),
+              ),
+            ),
+            Expanded(
+              child: _GlassSegment(
+                label: ActivityType.runWalk.label,
+                icon: CupertinoIcons.person_alt,
+                selected: selected == ActivityType.runWalk,
+                onTap: () => onSelect(ActivityType.runWalk),
+              ),
             ),
           ],
         ),
@@ -856,10 +922,11 @@ class _FullScreenCockpit extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                BlocSelector<RideBloc, RideState, RideStatus>(
-                  selector: (state) => state.status,
-                  builder: (context, status) => _RideControls(
-                    status: status,
+                BlocSelector<RideBloc, RideState, ({RideStatus status, ActivityType activityType})>(
+                  selector: (state) => (status: state.status, activityType: state.activityType),
+                  builder: (context, data) => _RideControls(
+                    status: data.status,
+                    activityType: data.activityType,
                     onStart: () {
                       HapticFeedback.mediumImpact();
                       context.read<RideBloc>().add(const RideStarted());
@@ -889,16 +956,19 @@ class _GlassSegment extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.icon,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     final labelColor = CupertinoColors.label.resolveFrom(context);
     final activeBg = CupertinoColors.systemBlue.resolveFrom(context);
+    final contentColor = selected ? CupertinoColors.white : labelColor;
 
     return GestureDetector(
       onTap: onTap,
@@ -909,13 +979,23 @@ class _GlassSegment extends StatelessWidget {
           color: selected ? activeBg.withValues(alpha: 0.85) : CupertinoColors.transparent,
           borderRadius: BorderRadius.circular(999),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: selected ? CupertinoColors.white : labelColor,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 15, color: contentColor),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: contentColor,
+              ),
+            ),
+          ],
         ),
       ),
     );
