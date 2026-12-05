@@ -273,6 +273,7 @@ class MainActivity : FlutterActivity() {
 
     private fun shareTextFile(fileName: String, content: String, mimeType: String) {
         val dir = File(cacheDir, "exports").apply { mkdirs() }
+        purgeStaleExports(dir)
         val safeName = File(fileName).name.ifBlank { "ride.gpx" }
         val file = File(dir, safeName)
         if (!file.canonicalPath.startsWith(dir.canonicalPath + File.separator)) {
@@ -286,6 +287,21 @@ class MainActivity : FlutterActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(shareIntent, "Export Ride"))
+    }
+
+    /**
+     * Exported GPX/TCX files otherwise accumulate in the cache forever, since nothing else ever
+     * deletes them. Deletes files older than an hour — long enough that any share target has had
+     * time to read the content URI handed to it, short enough that this never touches an export
+     * still in flight.
+     */
+    private fun purgeStaleExports(dir: File) {
+        val cutoffMs = System.currentTimeMillis() - 60 * 60 * 1000
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() < cutoffMs) {
+                file.delete()
+            }
+        }
     }
 
     private fun openSettingsWithFallback(action: String): Boolean {

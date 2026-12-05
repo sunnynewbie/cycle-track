@@ -59,3 +59,24 @@ docs/
    ```
 
 > **Note:** `main` is protected against direct pushes. Create a feature branch and open a Pull Request for changes.
+
+## Security Notes
+
+- **Release signing:** `android/app/build.gradle.kts` signs release builds with a real keystore
+  when `android/key.properties` is present, and falls back to the debug key (with a build-time
+  warning) otherwise. A debug-signed APK must never be distributed outside local testing — anyone
+  holding the public debug key can re-sign a modified copy of it. To build a real release:
+  1. Generate a keystore: `keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`
+  2. Copy `android/key.properties.example` to `android/key.properties` and fill in the real
+     values (this file is gitignored — never commit it or the `.jks`).
+  3. `flutter build apk --release` / `flutter build appbundle --release` will then sign with it.
+- **Data at rest:** Ride history and GPS track points are stored unencrypted in the app's private
+  SQLite database. This is an intentional v1 scope decision, not an oversight — the data never
+  leaves the device except via an explicit user-initiated GPX/TCX export, and `android:allowBackup`
+  is disabled so it can't be extracted via `adb backup`. Revisit if a future release syncs ride
+  data off-device.
+- **Exported files:** GPX/TCX exports are written to the app's private cache directory and shared
+  via a non-exported `FileProvider` (not world-readable). Stale exports are purged on every new
+  export (anything older than an hour) rather than accumulating indefinitely.
+- **No network access:** The app requests no `INTERNET` permission and makes no network calls; all
+  functionality is local to the device.
