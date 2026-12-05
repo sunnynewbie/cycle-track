@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/utils/ride_math.dart';
+import '../../domain/entities/activity_type.dart';
 import '../bloc/history/history_bloc.dart';
 import '../bloc/history/history_event.dart';
 import '../bloc/history/history_state.dart';
@@ -205,7 +206,7 @@ class HistoryScreen extends StatelessWidget {
 
                           return Semantics(
                             button: true,
-                            label: 'Ride on $dateLabel, $dist $distUnit, $dur, average $avg $spdUnit',
+                            label: '${ride.activityType.label} on $dateLabel, $dist $distUnit, $dur, average $avg $spdUnit',
                             excludeSemantics: true,
                             child: GestureDetector(
                               onTap: () {
@@ -231,8 +232,10 @@ class HistoryScreen extends StatelessWidget {
                                         color: CupertinoColors.systemBlue.withValues(alpha: 0.16),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
-                                      child: const Icon(
-                                        CupertinoIcons.location_north_fill,
+                                      child: Icon(
+                                        ride.activityType == ActivityType.cycling
+                                            ? CupertinoIcons.location_north_fill
+                                            : CupertinoIcons.person_alt,
                                         size: 18,
                                         color: CupertinoColors.systemBlue,
                                       ),

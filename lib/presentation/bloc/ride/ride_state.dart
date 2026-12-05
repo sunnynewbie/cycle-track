@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../domain/entities/activity_type.dart';
 import '../../../domain/entities/ride.dart';
 import '../../../domain/repositories/ride_repository.dart';
 
@@ -26,6 +27,11 @@ class RideState extends Equatable {
     this.errorMessage,
     this.errorIssue,
     this.lastSavedRide,
+    this.currentHeartRateBpm,
+    this.avgHeartRateBpm,
+    this.maxHeartRateBpm,
+    this.isSensorConnected = false,
+    this.activityType = ActivityType.cycling,
   });
 
   final RideStatus status;
@@ -53,6 +59,19 @@ class RideState extends Equatable {
   final String? errorMessage;
   final LocationReadinessIssue? errorIssue;
   final Ride? lastSavedRide;
+
+  /// Live reading, running average, and running max from a paired BLE
+  /// heart-rate sensor. Null/false when no sensor is connected — the UI
+  /// falls back to the physics-based effort estimate in that case.
+  final int? currentHeartRateBpm;
+  final double? avgHeartRateBpm;
+  final int? maxHeartRateBpm;
+  final bool isSensorConnected;
+
+  /// Which activity is being/was recorded. Only changeable while idle — once
+  /// a ride starts, the speed thresholds and calorie model it selects are
+  /// locked in for that session.
+  final ActivityType activityType;
 
   double get avgSpeedMps {
     final secs = elapsedDuration.inMilliseconds / 1000.0;
@@ -90,6 +109,12 @@ class RideState extends Equatable {
     bool clearError = false,
     Ride? lastSavedRide,
     bool clearLastSavedRide = false,
+    int? currentHeartRateBpm,
+    bool clearCurrentHeartRate = false,
+    double? avgHeartRateBpm,
+    int? maxHeartRateBpm,
+    bool? isSensorConnected,
+    ActivityType? activityType,
   }) {
     return RideState(
       status: status ?? this.status,
@@ -112,6 +137,13 @@ class RideState extends Equatable {
       errorIssue: clearError ? null : (errorIssue ?? this.errorIssue),
       lastSavedRide:
           clearLastSavedRide ? null : (lastSavedRide ?? this.lastSavedRide),
+      currentHeartRateBpm: clearCurrentHeartRate
+          ? null
+          : (currentHeartRateBpm ?? this.currentHeartRateBpm),
+      avgHeartRateBpm: avgHeartRateBpm ?? this.avgHeartRateBpm,
+      maxHeartRateBpm: maxHeartRateBpm ?? this.maxHeartRateBpm,
+      isSensorConnected: isSensorConnected ?? this.isSensorConnected,
+      activityType: activityType ?? this.activityType,
     );
   }
 
@@ -135,5 +167,10 @@ class RideState extends Equatable {
         errorMessage,
         errorIssue,
         lastSavedRide,
+        currentHeartRateBpm,
+        avgHeartRateBpm,
+        maxHeartRateBpm,
+        isSensorConnected,
+        activityType,
       ];
 }

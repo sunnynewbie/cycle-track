@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../../domain/entities/activity_type.dart';
 import '../../domain/entities/ride.dart';
 
 /// Local SQLite datasource with WAL mode, composite indexes, and chunked batches.
@@ -20,7 +21,7 @@ class RideDatabase {
     final path = '$dbDir/cycle_track.db';
     final db = await openDatabase(
       path,
-      version: 5,
+      version: 7,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
         await db.execute('PRAGMA journal_mode = WAL');
@@ -40,7 +41,10 @@ class RideDatabase {
             elevation_gain_meters REAL NOT NULL,
             elevation_loss_meters REAL NOT NULL DEFAULT 0,
             calories_kcal REAL NOT NULL DEFAULT 0,
-            moving_duration_ms INTEGER NOT NULL DEFAULT 0
+            moving_duration_ms INTEGER NOT NULL DEFAULT 0,
+            avg_heart_rate_bpm INTEGER,
+            max_heart_rate_bpm INTEGER,
+            activity_type TEXT NOT NULL DEFAULT 'cycling'
           )
         ''');
         await db.execute('''
@@ -100,6 +104,15 @@ class RideDatabase {
             'ALTER TABLE rides ADD COLUMN moving_duration_ms INTEGER NOT NULL DEFAULT 0',
           );
         }
+        if (oldVersion < 6) {
+          await db.execute('ALTER TABLE rides ADD COLUMN avg_heart_rate_bpm INTEGER');
+          await db.execute('ALTER TABLE rides ADD COLUMN max_heart_rate_bpm INTEGER');
+        }
+        if (oldVersion < 7) {
+          await db.execute(
+            "ALTER TABLE rides ADD COLUMN activity_type TEXT NOT NULL DEFAULT 'cycling'",
+          );
+        }
       },
     );
     _db = db;
@@ -120,6 +133,9 @@ class RideDatabase {
         'elevation_loss_meters': ride.elevationLossMeters,
         'calories_kcal': ride.caloriesKcal,
         'moving_duration_ms': ride.movingDurationMs,
+        'avg_heart_rate_bpm': ride.avgHeartRateBpm,
+        'max_heart_rate_bpm': ride.maxHeartRateBpm,
+        'activity_type': ride.activityType.storageValue,
       });
       if (points.isNotEmpty) {
         const chunkSize = 500;
@@ -164,6 +180,9 @@ class RideDatabase {
                 (map['elevation_loss_meters'] as num?)?.toDouble() ?? 0.0,
             caloriesKcal: (map['calories_kcal'] as num?)?.toDouble() ?? 0.0,
             movingDurationMs: (map['moving_duration_ms'] as num?)?.toInt() ?? 0,
+            avgHeartRateBpm: (map['avg_heart_rate_bpm'] as num?)?.toInt(),
+            maxHeartRateBpm: (map['max_heart_rate_bpm'] as num?)?.toInt(),
+            activityType: ActivityType.fromStorageValue(map['activity_type'] as String?),
           ),
         )
         .toList();

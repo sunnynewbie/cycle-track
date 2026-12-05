@@ -4,6 +4,8 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../core/utils/effort_math.dart';
 import '../../core/utils/ride_math.dart';
+import '../../core/utils/run_math.dart';
+import '../../domain/entities/activity_type.dart';
 import '../../domain/entities/ride.dart';
 import 'glass_surface.dart';
 
@@ -17,19 +19,21 @@ class EffortTimeline extends StatelessWidget {
     super.key,
     required this.points,
     required this.riderWeightKg,
+    this.activityType = ActivityType.cycling,
     this.height = 28,
     this.emptyLabel = 'Effort breakdown will appear once GPS moves',
   });
 
   final List<TrackPoint> points;
   final double riderWeightKg;
+  final ActivityType activityType;
   final double height;
   final String emptyLabel;
 
   @override
   Widget build(BuildContext context) {
     final mutedText = CupertinoColors.secondaryLabel.resolveFrom(context);
-    final segments = effortSegments(points, riderWeightKg);
+    final segments = effortSegments(points, riderWeightKg, activityType: activityType);
 
     if (segments.isEmpty) {
       return GlassSurface(
@@ -125,9 +129,14 @@ class EffortSegment {
 /// points' speed/grade, using the ride's own average power as the baseline
 /// (see [classifyEffort]). Pure function over already-available fields — no
 /// extra state is tracked or persisted for this.
-List<EffortSegment> effortSegments(List<TrackPoint> points, double riderWeightKg) {
+List<EffortSegment> effortSegments(
+  List<TrackPoint> points,
+  double riderWeightKg, {
+  ActivityType activityType = ActivityType.cycling,
+}) {
   if (points.length < 2) return const [];
 
+  final isCycling = activityType == ActivityType.cycling;
   final durationsMs = <double>[];
   final powers = <double>[];
   for (var i = 1; i < points.length; i++) {
@@ -136,16 +145,20 @@ List<EffortSegment> effortSegments(List<TrackPoint> points, double riderWeightKg
     final dtSec = (cur.timestampMs - prev.timestampMs) / 1000.0;
     if (dtSec <= 0) continue;
     final segmentM = haversineMeters(prev.lat, prev.lon, cur.lat, cur.lon);
-    final gradePercent =
-        segmentM >= 1.0 ? (cur.altitude - prev.altitude) / segmentM * 100.0 : 0.0;
     final speedMps = segmentM / dtSec;
-    final powerWatts = estimatedPowerWatts(
-      speedMps: speedMps,
-      gradePercent: gradePercent,
-      riderMassKg: riderWeightKg,
-    );
+    // "powers" holds watts for cycling or a MET value for run/walk — both
+    // feed the same ratio-based classifyEffort, which only cares that a
+    // higher value means more intensity relative to the ride's own average.
+    final intensity = isCycling
+        ? estimatedPowerWatts(
+            speedMps: speedMps,
+            gradePercent:
+                segmentM >= 1.0 ? (cur.altitude - prev.altitude) / segmentM * 100.0 : 0.0,
+            riderMassKg: riderWeightKg,
+          )
+        : metFromSpeed(speedMps);
     durationsMs.add(dtSec * 1000.0);
-    powers.add(powerWatts);
+    powers.add(intensity);
   }
   if (durationsMs.isEmpty) return const [];
 

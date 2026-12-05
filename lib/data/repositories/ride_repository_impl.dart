@@ -1,5 +1,7 @@
+import '../../domain/entities/heart_rate_reading.dart';
 import '../../domain/entities/ride.dart';
 import '../../domain/repositories/ride_repository.dart';
+import '../datasources/ble_heart_rate_channel.dart';
 import '../datasources/native_tracking_channel.dart';
 import '../datasources/ride_database.dart';
 
@@ -7,8 +9,10 @@ class RideRepositoryImpl implements RideRepository {
   RideRepositoryImpl({
     NativeTrackingChannel? channel,
     RideDatabase? database,
+    BleHeartRateChannel? bleChannel,
   })  : _channel = channel ?? NativeTrackingChannel(),
-        _database = database ?? RideDatabase.instance;
+        _database = database ?? RideDatabase.instance,
+        _bleChannel = bleChannel ?? BleHeartRateChannel();
 
   static const _isMetricKey = 'is_metric';
   static const _riderWeightKgKey = 'rider_weight_kg';
@@ -16,6 +20,7 @@ class RideRepositoryImpl implements RideRepository {
 
   final NativeTrackingChannel _channel;
   final RideDatabase _database;
+  final BleHeartRateChannel _bleChannel;
 
   @override
   Future<bool> ensureLocationReady() async {
@@ -78,8 +83,12 @@ class RideRepositoryImpl implements RideRepository {
       _channel.updateNotification(summary);
 
   @override
-  Future<void> shareGpx(String fileName, String content) =>
-      _channel.shareGpx(fileName, content);
+  Future<void> shareGpx(
+    String fileName,
+    String content, {
+    String mimeType = 'application/gpx+xml',
+  }) =>
+      _channel.shareGpx(fileName, content, mimeType: mimeType);
 
   @override
   Stream<TrackPoint> get locationStream => _channel.locationStream;
@@ -137,4 +146,37 @@ class RideRepositoryImpl implements RideRepository {
 
   @override
   Future<void> deleteRide(int rideId) => _database.deleteRide(rideId);
+
+  @override
+  Future<bool> checkBlePermission() => _bleChannel.checkPermissions();
+
+  @override
+  Future<bool> requestBlePermission() => _bleChannel.requestPermissions();
+
+  @override
+  Future<bool> isBluetoothEnabled() => _bleChannel.isBluetoothEnabled();
+
+  @override
+  Future<void> startSensorScan() => _bleChannel.startScan();
+
+  @override
+  Future<void> stopSensorScan() => _bleChannel.stopScan();
+
+  @override
+  Future<void> connectSensor(String address) => _bleChannel.connect(address);
+
+  @override
+  Future<void> disconnectSensor() => _bleChannel.disconnect();
+
+  @override
+  Future<String?> getConnectedSensorAddress() => _bleChannel.getConnectedAddress();
+
+  @override
+  Stream<BleSensorDevice> get sensorScanResults => _bleChannel.scanResults;
+
+  @override
+  Stream<HeartRateReading> get heartRateStream => _bleChannel.heartRateStream;
+
+  @override
+  Stream<bool> get sensorConnectionState => _bleChannel.connectionState;
 }
