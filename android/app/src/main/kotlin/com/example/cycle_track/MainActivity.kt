@@ -26,12 +26,20 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val METHOD_CHANNEL = "com.example.cycle_track/tracking"
         private const val EVENT_CHANNEL = "com.example.cycle_track/location_stream"
+        private const val BLE_METHOD_CHANNEL = "com.example.cycle_track/ble_sensors"
+        private const val BLE_SCAN_EVENT_CHANNEL = "com.example.cycle_track/ble_scan_stream"
+        private const val BLE_READING_EVENT_CHANNEL = "com.example.cycle_track/sensor_stream"
         private const val PERMISSION_REQUEST_CODE = 4201
+        private const val BLE_PERMISSION_REQUEST_CODE = 4202
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPermissionCheck: (() -> Boolean)? = null
+    private var pendingBlePermissionResult: MethodChannel.Result? = null
+    private val bleHeartRateManager by lazy { BleHeartRateManager(applicationContext) }
+    private var bleScanEventSink: EventChannel.EventSink? = null
+    private var bleReadingEventSink: EventChannel.EventSink? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -106,11 +114,12 @@ class MainActivity : FlutterActivity() {
                     "shareGpx" -> {
                         val fileName = call.argument<String>("fileName") ?: "ride.gpx"
                         val content = call.argument<String>("content") ?: ""
+                        val mimeType = call.argument<String>("mimeType") ?: "application/gpx+xml"
                         try {
-                            shareGpxFile(fileName, content)
+                            shareTextFile(fileName, content, mimeType)
                             result.success(true)
                         } catch (e: Throwable) {
-                            result.error("SHARE_FAILED", e.message ?: "Unable to share GPX file.", null)
+                            result.error("SHARE_FAILED", e.message ?: "Unable to share file.", null)
                         }
                     }
                     "getState" -> {
@@ -139,6 +148,102 @@ class MainActivity : FlutterActivity() {
                     }
                 },
             )
+
+        configureBleChannels(flutterEngine)
+    }
+
+    private fun configureBleChannels(flutterEngine: FlutterEngine) {
+        bleHeartRateManager.onDeviceFound = { address, name, rssi ->
+            bleScanEventSink?.success(
+                mapOf("address" to address, "name" to name, "rssi" to rssi),
+            )
+        }
+        bleHeartRateManager.onReading = { bpm, timestampMs ->
+            bleReadingEventSink?.success(
+                mapOf("heartRateBpm" to bpm, "timestampMs" to timestampMs),
+            )
+        }
+        bleHeartRateManager.onConnectionStateChanged = { connected, address ->
+            bleReadingEventSink?.success(
+                mapOf("connected" to connected, "address" to address),
+            )
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BLE_METHOD_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "checkBlePermissions" -> result.success(bleHeartRateManager.hasPermissions())
+                    "requestBlePermissions" -> handleRequestBlePermissions(result)
+                    "isBluetoothEnabled" -> result.success(bleHeartRateManager.isBluetoothEnabled())
+                    "startScan" -> {
+                        bleHeartRateManager.startScan()
+                        result.success(true)
+                    }
+                    "stopScan" -> {
+                        bleHeartRateManager.stopScan()
+                        result.success(true)
+                    }
+                    "connect" -> {
+                        val address = call.argument<String>("address")
+                        if (address == null) {
+                            result.error("INVALID_ARGUMENT", "Missing device address.", null)
+                        } else {
+                            bleHeartRateManager.connect(address)
+                            result.success(true)
+                        }
+                    }
+                    "disconnect" -> {
+                        bleHeartRateManager.disconnect()
+                        result.success(true)
+                    }
+                    "getConnectedAddress" -> result.success(bleHeartRateManager.connectedAddress)
+                    else -> result.notImplemented()
+                }
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, BLE_SCAN_EVENT_CHANNEL)
+            .setStreamHandler(
+                object : EventChannel.StreamHandler {
+                    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                        bleScanEventSink = events
+                    }
+
+                    override fun onCancel(arguments: Any?) {
+                        bleScanEventSink = null
+                    }
+                },
+            )
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, BLE_READING_EVENT_CHANNEL)
+            .setStreamHandler(
+                object : EventChannel.StreamHandler {
+                    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                        bleReadingEventSink = events
+                    }
+
+                    override fun onCancel(arguments: Any?) {
+                        bleReadingEventSink = null
+                    }
+                },
+            )
+    }
+
+    private fun handleRequestBlePermissions(result: MethodChannel.Result) {
+        if (bleHeartRateManager.hasPermissions()) {
+            result.success(true)
+            return
+        }
+        if (pendingBlePermissionResult != null) {
+            result.error("IN_PROGRESS", "Permission request already in progress.", null)
+            return
+        }
+        pendingBlePermissionResult = result
+        val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        ActivityCompat.requestPermissions(this, permissions, BLE_PERMISSION_REQUEST_CODE)
     }
 
     override fun onRequestPermissionsResult(
@@ -153,24 +258,34 @@ class MainActivity : FlutterActivity() {
             pendingPermissionResult = null
             pendingPermissionCheck = null
             pending?.success(check?.invoke() ?: hasLocationPermission())
+        } else if (requestCode == BLE_PERMISSION_REQUEST_CODE) {
+            val pending = pendingBlePermissionResult
+            pendingBlePermissionResult = null
+            pending?.success(bleHeartRateManager.hasPermissions())
         }
     }
 
-    private fun shareGpxFile(fileName: String, content: String) {
-        val dir = File(cacheDir, "gpx").apply { mkdirs() }
+    override fun onDestroy() {
+        bleHeartRateManager.stopScan()
+        bleHeartRateManager.disconnect()
+        super.onDestroy()
+    }
+
+    private fun shareTextFile(fileName: String, content: String, mimeType: String) {
+        val dir = File(cacheDir, "exports").apply { mkdirs() }
         val safeName = File(fileName).name.ifBlank { "ride.gpx" }
         val file = File(dir, safeName)
         if (!file.canonicalPath.startsWith(dir.canonicalPath + File.separator)) {
-            throw SecurityException("Invalid GPX file name.")
+            throw SecurityException("Invalid export file name.")
         }
         file.writeText(content)
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/gpx+xml"
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(shareIntent, "Export Ride GPX"))
+        startActivity(Intent.createChooser(shareIntent, "Export Ride"))
     }
 
     private fun openSettingsWithFallback(action: String): Boolean {

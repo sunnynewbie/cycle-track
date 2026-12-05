@@ -51,3 +51,17 @@ EffortZone classifyEffort(double powerWatts, double rideAvgPowerWatts) {
   if (ratio > 1.3) return EffortZone.high;
   return EffortZone.moderate;
 }
+
+/// Classifies [heartRateBpm] relative to [rideAvgHeartRateBpm] — same
+/// self-normalizing ratio approach as [classifyEffort], but driven by a
+/// paired BLE sensor's measured heart rate instead of an estimated power
+/// output. Preferred over [classifyEffort] whenever a sensor is connected,
+/// since it reflects the rider's actual physiological effort rather than a
+/// generic physics model.
+EffortZone classifyEffortFromHeartRate(int heartRateBpm, double rideAvgHeartRateBpm) {
+  if (rideAvgHeartRateBpm <= 0) return EffortZone.low;
+  final ratio = heartRateBpm / rideAvgHeartRateBpm;
+  if (ratio < 0.85) return EffortZone.low;
+  if (ratio > 1.15) return EffortZone.high;
+  return EffortZone.moderate;
+}

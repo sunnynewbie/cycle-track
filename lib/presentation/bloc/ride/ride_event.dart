@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../domain/entities/activity_type.dart';
+import '../../../domain/entities/heart_rate_reading.dart';
 import '../../../domain/entities/ride.dart';
 
 sealed class RideEvent extends Equatable {
@@ -15,6 +17,15 @@ final class RideInitialized extends RideEvent {
 
 final class RideStarted extends RideEvent {
   const RideStarted();
+}
+
+final class RideActivityTypeChanged extends RideEvent {
+  const RideActivityTypeChanged(this.activityType);
+
+  final ActivityType activityType;
+
+  @override
+  List<Object?> get props => [activityType];
 }
 
 final class RidePaused extends RideEvent {
@@ -78,4 +89,35 @@ final class RideLocationStreamFailed extends RideEvent {
 
 final class RideTicked extends RideEvent {
   const RideTicked();
+}
+
+final class RideHeartRateReceived extends RideEvent {
+  const RideHeartRateReceived(this.reading);
+
+  final HeartRateReading reading;
+
+  @override
+  List<Object?> get props => [reading];
+}
+
+final class RideSensorConnectionChanged extends RideEvent {
+  const RideSensorConnectionChanged(this.connected);
+
+  final bool connected;
+
+  @override
+  List<Object?> get props => [connected];
+}
+
+final class RideSensorConnectRequested extends RideEvent {
+  const RideSensorConnectRequested(this.address);
+
+  final String address;
+
+  @override
+  List<Object?> get props => [address];
+}
+
+final class RideSensorDisconnectRequested extends RideEvent {
+  const RideSensorDisconnectRequested();
 }

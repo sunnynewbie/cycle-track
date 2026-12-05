@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'activity_type.dart';
+
 /// Single GPS sample streamed from the native Android LocationManager.
 class TrackPoint extends Equatable {
   const TrackPoint({
@@ -40,7 +42,7 @@ class TrackPoint extends Equatable {
       ];
 }
 
-/// Persisted summary of a completed bicycle ride.
+/// Persisted summary of a completed ride, run, or walk.
 class Ride extends Equatable {
   const Ride({
     this.id,
@@ -54,6 +56,9 @@ class Ride extends Equatable {
     this.elevationLossMeters = 0.0,
     this.caloriesKcal = 0.0,
     this.movingDurationMs = 0,
+    this.avgHeartRateBpm,
+    this.maxHeartRateBpm,
+    this.activityType = ActivityType.cycling,
   });
 
   final int? id;
@@ -67,6 +72,13 @@ class Ride extends Equatable {
   final double elevationLossMeters;
   final double caloriesKcal;
   final int movingDurationMs;
+
+  /// Average/max heart rate in bpm from a paired BLE sensor, if one was
+  /// connected during the ride. Null means no sensor was paired, not zero.
+  final int? avgHeartRateBpm;
+  final int? maxHeartRateBpm;
+
+  final ActivityType activityType;
 
   /// Distance ÷ moving time only (excludes stationary time) — a more honest
   /// "how fast was I actually riding" figure than [avgSpeedMps].
@@ -89,5 +101,8 @@ class Ride extends Equatable {
         elevationLossMeters,
         caloriesKcal,
         movingDurationMs,
+        avgHeartRateBpm,
+        maxHeartRateBpm,
+        activityType,
       ];
 }

@@ -1,12 +1,12 @@
-import 'dart:async';
-
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:cycle_track/core/utils/effort_math.dart';
 import 'package:cycle_track/core/utils/gpx_exporter.dart';
 import 'package:cycle_track/core/utils/ride_math.dart';
 import 'package:cycle_track/core/utils/ride_stats.dart';
+import 'package:cycle_track/core/utils/run_math.dart';
+import 'package:cycle_track/core/utils/tcx_exporter.dart';
+import 'package:cycle_track/domain/entities/activity_type.dart';
 import 'package:cycle_track/domain/entities/ride.dart';
-import 'package:cycle_track/domain/repositories/ride_repository.dart';
 import 'package:cycle_track/main.dart';
 import 'package:cycle_track/presentation/bloc/ride/ride_bloc.dart';
 import 'package:cycle_track/presentation/bloc/ride/ride_event.dart';
@@ -16,111 +16,7 @@ import 'package:cycle_track/presentation/widgets/history_stats_card.dart';
 import 'package:cycle_track/presentation/widgets/route_canvas.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _FakeRideRepository implements RideRepository {
-  final _controller = StreamController<TrackPoint>.broadcast();
-  final List<Ride> _rides = [];
-  int _nextId = 1;
-  bool storedIsMetric = true;
-
-  @override
-  Future<bool> ensureLocationReady() async => true;
-
-  @override
-  Future<bool> checkLocationPermission() async => true;
-
-  @override
-  Future<bool> requestLocationPermission() async => true;
-
-  @override
-  Future<bool> checkNotificationPermission() async => true;
-
-  @override
-  Future<bool> requestNotificationPermission() async => true;
-
-  @override
-  Future<bool> isGpsEnabled() async => true;
-
-  @override
-  Future<void> openLocationSettings() async {}
-
-  @override
-  Future<void> openAppSettings() async {}
-
-  @override
-  Future<void> startTracking() async {}
-
-  @override
-  Future<void> pauseTracking() async {}
-
-  @override
-  Future<void> resumeTracking() async {}
-
-  @override
-  Future<void> stopTracking() async {}
-
-  @override
-  Future<void> updateLiveNotification(String summary) async {}
-
-  @override
-  Future<void> shareGpx(String fileName, String content) async {}
-
-  @override
-  Stream<TrackPoint> get locationStream => _controller.stream;
-
-  void emitPoint(TrackPoint point) => _controller.add(point);
-
-  @override
-  Future<bool> getIsMetric() async => storedIsMetric;
-
-  @override
-  Future<void> setIsMetric(bool isMetric) async {
-    storedIsMetric = isMetric;
-  }
-
-  double storedWeightKg = 75.0;
-
-  @override
-  Future<double> getRiderWeightKg() async => storedWeightKg;
-
-  @override
-  Future<void> setRiderWeightKg(double weightKg) async {
-    storedWeightKg = weightKg;
-  }
-
-  @override
-  Future<int> saveRide(Ride ride, List<TrackPoint> points) async {
-    final id = _nextId++;
-    _rides.add(
-      Ride(
-        id: id,
-        startedAtMs: ride.startedAtMs,
-        endedAtMs: ride.endedAtMs,
-        durationMs: ride.durationMs,
-        distanceMeters: ride.distanceMeters,
-        avgSpeedMps: ride.avgSpeedMps,
-        maxSpeedMps: ride.maxSpeedMps,
-        elevationGainMeters: ride.elevationGainMeters,
-        elevationLossMeters: ride.elevationLossMeters,
-        caloriesKcal: ride.caloriesKcal,
-        movingDurationMs: ride.movingDurationMs,
-      ),
-    );
-    return id;
-  }
-
-  @override
-  Future<List<Ride>> listRides() async => List.unmodifiable(_rides);
-
-  @override
-  Future<List<TrackPoint>> getRidePoints(int rideId) async => const [];
-
-  @override
-  Future<void> deleteRide(int rideId) async {
-    _rides.removeWhere((r) => r.id == rideId);
-  }
-
-  Future<void> dispose() => _controller.close();
-}
+import 'fakes/fake_ride_repository.dart';
 
 void main() {
   group('haversineMeters', () {
@@ -399,9 +295,79 @@ void main() {
     });
   });
 
+  group('run_math', () {
+    test('metFromSpeed increases monotonically with speed', () {
+      final speeds = [0.0, 0.9, 1.8, 2.2, 3.13, 4.47, 6.0];
+      var lastMet = 0.0;
+      for (final s in speeds) {
+        final met = metFromSpeed(s);
+        expect(met, greaterThanOrEqualTo(lastMet));
+        lastMet = met;
+      }
+    });
+
+    test('MET rises much faster per m/s across the walk-to-jog transition than within walking', () {
+      final walkingDeltaPerMs = (metFromSpeed(1.3) - metFromSpeed(0.9)) / (1.3 - 0.9);
+      final transitionDeltaPerMs = (metFromSpeed(2.2) - metFromSpeed(1.8)) / (2.2 - 1.8);
+      expect(transitionDeltaPerMs, greaterThan(walkingDeltaPerMs * 2));
+    });
+
+    test('caloriesFromMet is zero for no time or no MET', () {
+      expect(caloriesFromMet(0.0, 70.0, 600.0), 0.0);
+      expect(caloriesFromMet(8.0, 70.0, 0.0), 0.0);
+    });
+
+    test('caloriesFromMet scales with weight and duration', () {
+      final lighter = caloriesFromMet(8.0, 60.0, 600.0);
+      final heavier = caloriesFromMet(8.0, 90.0, 600.0);
+      expect(heavier, greaterThan(lighter));
+    });
+  });
+
+  group('buildTcxXml', () {
+    test('produces a valid TCX lap with cumulative point distance', () {
+      const ride = Ride(
+        id: 1,
+        startedAtMs: 1700000000000,
+        endedAtMs: 1700000060000,
+        durationMs: 60000,
+        distanceMeters: 500,
+        avgSpeedMps: 8.3,
+        maxSpeedMps: 10.0,
+        elevationGainMeters: 12.0,
+        caloriesKcal: 42.0,
+      );
+      const points = [
+        TrackPoint(
+          lat: 0.0,
+          lon: 0.0,
+          altitude: 10.0,
+          speedMps: 5.0,
+          accuracy: 4.0,
+          timestampMs: 1700000000000,
+        ),
+        TrackPoint(
+          lat: 0.001,
+          lon: 0.0,
+          altitude: 12.0,
+          speedMps: 5.0,
+          accuracy: 4.0,
+          timestampMs: 1700000020000,
+        ),
+      ];
+      final xml = buildTcxXml(ride, points);
+      expect(xml, contains('<TrainingCenterDatabase'));
+      expect(xml, contains('<Activity Sport="Biking">'));
+      expect(xml, contains('<Calories>42</Calories>'));
+      expect(xml, contains('<LatitudeDegrees>0.001000</LatitudeDegrees>'));
+      // Second point's cumulative distance should equal the haversine segment.
+      expect(xml, contains('<DistanceMeters>111.2</DistanceMeters>'));
+    });
+  });
+
   group('RideBloc', () {
     test('filters low-accuracy points, tracks metrics, and persists unit preference', () async {
-      final repo = _FakeRideRepository()..storedIsMetric = false;
+      final repo = FakeRideRepository()..storedIsMetric = false;
       final bloc = RideBloc(repository: repo);
 
       bloc.add(const RideInitialized());
@@ -487,7 +453,7 @@ void main() {
     });
 
     test('RideDiscarded resets state without saving to repository', () async {
-      final repo = _FakeRideRepository();
+      final repo = FakeRideRepository();
       final bloc = RideBloc(repository: repo);
 
       bloc.add(const RideStarted());
@@ -515,8 +481,68 @@ void main() {
       await repo.dispose();
     });
 
+    test('RideActivityTypeChanged is ignored once recording has started', () async {
+      final repo = FakeRideRepository();
+      final bloc = RideBloc(repository: repo);
+
+      bloc.add(const RideActivityTypeChanged(ActivityType.runWalk));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(bloc.state.activityType, ActivityType.runWalk);
+
+      bloc.add(const RideStarted());
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(bloc.state.activityType, ActivityType.runWalk);
+
+      bloc.add(const RideActivityTypeChanged(ActivityType.cycling));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(bloc.state.activityType, ActivityType.runWalk);
+
+      await bloc.close();
+      await repo.dispose();
+    });
+
+    test('run/walk mode accepts walking-pace movement cycling mode would reject', () async {
+      final repo = FakeRideRepository();
+      final bloc = RideBloc(repository: repo);
+
+      bloc.add(const RideActivityTypeChanged(ActivityType.runWalk));
+      bloc.add(const RideStarted());
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // ~0.7 m/s walking pace: below cycling's 1.2 m/s movement floor but
+      // above run/walk's much lower one.
+      repo.emitPoint(
+        const TrackPoint(
+          lat: 0.0,
+          lon: 0.0,
+          altitude: 10.0,
+          speedMps: 0.7,
+          accuracy: 5.0,
+          timestampMs: 1000,
+        ),
+      );
+      repo.emitPoint(
+        const TrackPoint(
+          lat: 0.00005,
+          lon: 0.0,
+          altitude: 10.0,
+          speedMps: 0.7,
+          accuracy: 5.0,
+          timestampMs: 9000,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(bloc.state.points.length, 2);
+      expect(bloc.state.distanceMeters, greaterThan(0.0));
+      expect(bloc.state.caloriesKcal, greaterThan(0.0));
+
+      await bloc.close();
+      await repo.dispose();
+    });
+
     test('rejects NaN, out-of-range coordinates, and negative accuracy', () async {
-      final repo = _FakeRideRepository();
+      final repo = FakeRideRepository();
       final bloc = RideBloc(repository: repo);
 
       bloc.add(const RideStarted());
@@ -718,7 +744,7 @@ void main() {
   });
 
   testWidgets('CycleTrackApp renders Semantics and scales at 2.0x without overflow', (tester) async {
-    final repo = _FakeRideRepository();
+    final repo = FakeRideRepository();
     await tester.pumpWidget(
       MediaQuery(
         data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
@@ -742,7 +768,7 @@ void main() {
   });
 
   testWidgets('LiveRideScreen toggles full-screen GPS mode and hides tab bar', (tester) async {
-    final repo = _FakeRideRepository();
+    final repo = FakeRideRepository();
     await tester.pumpWidget(CycleTrackApp(repository: repo));
     await tester.pumpAndSettle();
 
@@ -763,7 +789,7 @@ void main() {
   });
 
   testWidgets('Settings tab displays permission statuses and options', (tester) async {
-    final repo = _FakeRideRepository();
+    final repo = FakeRideRepository();
     await tester.pumpWidget(CycleTrackApp(repository: repo));
     await tester.pumpAndSettle();
 

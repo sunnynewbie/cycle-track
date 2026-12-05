@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/utils/gpx_exporter.dart';
 import '../../core/utils/ride_math.dart';
+import '../../core/utils/tcx_exporter.dart';
 import '../../domain/entities/ride.dart';
 import '../../domain/repositories/ride_repository.dart';
 import '../bloc/history/history_bloc.dart';
@@ -57,18 +58,55 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
     }
   }
 
-  Future<void> _shareGpx() async {
+  Future<void> _pickExportFormat() async {
+    final format = await showCupertinoModalPopup<String>(
+      context: context,
+      builder: (ctx) => CupertinoActionSheet(
+        title: const Text('Export Ride'),
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.of(ctx).pop('gpx'),
+            child: const Text('GPX (route only)'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.of(ctx).pop('tcx'),
+            child: const Text('TCX (route + lap stats)'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+    if (format == null || !mounted) return;
+    await _export(format);
+  }
+
+  Future<void> _export(String format) async {
     try {
-      final gpx = buildGpxXml(widget.ride, _points);
-      final fileName = 'cycle_track_${widget.ride.startedAtMs}.gpx';
-      await context.read<RideRepository>().shareGpx(fileName, gpx);
+      final String content;
+      final String fileName;
+      final String mimeType;
+      final activitySlug = widget.ride.activityType.fileSlug;
+      if (format == 'tcx') {
+        content = buildTcxXml(widget.ride, _points);
+        fileName = 'cycle_track_${activitySlug}_${widget.ride.startedAtMs}.tcx';
+        mimeType = 'application/vnd.garmin.tcx+xml';
+      } else {
+        content = buildGpxXml(widget.ride, _points);
+        fileName = 'cycle_track_${activitySlug}_${widget.ride.startedAtMs}.gpx';
+        mimeType = 'application/gpx+xml';
+      }
+      await context.read<RideRepository>().shareGpx(fileName, content, mimeType: mimeType);
     } catch (e) {
       if (!mounted) return;
       await showCupertinoDialog<void>(
         context: context,
         builder: (ctx) => CupertinoAlertDialog(
           title: const Text('Export Failed'),
-          content: Text('Could not export GPX file: $e'),
+          content: Text('Could not export ride file: $e'),
           actions: [
             CupertinoDialogAction(
               onPressed: () => Navigator.of(ctx).pop(),
@@ -126,7 +164,9 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
       navigationBar: CupertinoNavigationBar(
         backgroundColor: navGlassColor,
         border: null,
-        middle: const Text('Ride Summary'),
+        middle: Text(
+          widget.ride.activityType.label,
+        ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -139,7 +179,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
                 child: CupertinoButton(
                   padding: EdgeInsets.zero,
                   minimumSize: const Size(36, 36),
-                  onPressed: _loading ? null : _shareGpx,
+                  onPressed: _loading ? null : _pickExportFormat,
                   child: const Icon(CupertinoIcons.share, size: 18),
                 ),
               ),
@@ -235,7 +275,11 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              EffortTimeline(points: _points, riderWeightKg: _riderWeightKg),
+              EffortTimeline(
+                points: _points,
+                riderWeightKg: _riderWeightKg,
+                activityType: ride.activityType,
+              ),
               const SizedBox(height: 14),
               GlassSurface(
                 borderRadius: 22,

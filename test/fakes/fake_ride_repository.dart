@@ -1,0 +1,189 @@
+import 'dart:async';
+
+import 'package:cycle_track/domain/entities/heart_rate_reading.dart';
+import 'package:cycle_track/domain/entities/ride.dart';
+import 'package:cycle_track/domain/repositories/ride_repository.dart';
+
+/// In-memory [RideRepository] double shared by the unit tests and the
+/// end-to-end user-journey tests, so both exercise the exact same fake
+/// backend instead of drifting apart.
+class FakeRideRepository implements RideRepository {
+  final _controller = StreamController<TrackPoint>.broadcast();
+  final List<Ride> _rides = [];
+  final Map<int, List<TrackPoint>> _ridePoints = {};
+  int _nextId = 1;
+  bool storedIsMetric = true;
+  double storedWeightKg = 75.0;
+
+  /// When true, [ensureLocationReady] throws as if location permission was
+  /// denied — lets a test exercise the error-banner/"Open Settings" path.
+  bool simulateLocationDenied = false;
+
+  @override
+  Future<bool> ensureLocationReady() async {
+    if (simulateLocationDenied) {
+      throw const LocationReadinessException(
+        LocationReadinessIssue.permissionDenied,
+        'Location permission is required to track your ride.',
+      );
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> checkLocationPermission() async => !simulateLocationDenied;
+
+  @override
+  Future<bool> requestLocationPermission() async => !simulateLocationDenied;
+
+  @override
+  Future<bool> checkNotificationPermission() async => true;
+
+  @override
+  Future<bool> requestNotificationPermission() async => true;
+
+  @override
+  Future<bool> isGpsEnabled() async => true;
+
+  bool openedAppSettings = false;
+  bool openedLocationSettings = false;
+
+  @override
+  Future<void> openLocationSettings() async {
+    openedLocationSettings = true;
+  }
+
+  @override
+  Future<void> openAppSettings() async {
+    openedAppSettings = true;
+  }
+
+  @override
+  Future<void> startTracking() async {}
+
+  @override
+  Future<void> pauseTracking() async {}
+
+  @override
+  Future<void> resumeTracking() async {}
+
+  @override
+  Future<void> stopTracking() async {}
+
+  @override
+  Future<void> updateLiveNotification(String summary) async {}
+
+  final List<({String fileName, String content, String mimeType})> sharedExports = [];
+
+  @override
+  Future<void> shareGpx(
+    String fileName,
+    String content, {
+    String mimeType = 'application/gpx+xml',
+  }) async {
+    sharedExports.add((fileName: fileName, content: content, mimeType: mimeType));
+  }
+
+  @override
+  Stream<TrackPoint> get locationStream => _controller.stream;
+
+  void emitPoint(TrackPoint point) => _controller.add(point);
+
+  @override
+  Future<bool> getIsMetric() async => storedIsMetric;
+
+  @override
+  Future<void> setIsMetric(bool isMetric) async {
+    storedIsMetric = isMetric;
+  }
+
+  @override
+  Future<double> getRiderWeightKg() async => storedWeightKg;
+
+  @override
+  Future<void> setRiderWeightKg(double weightKg) async {
+    storedWeightKg = weightKg;
+  }
+
+  @override
+  Future<int> saveRide(Ride ride, List<TrackPoint> points) async {
+    final id = _nextId++;
+    final saved = Ride(
+      id: id,
+      startedAtMs: ride.startedAtMs,
+      endedAtMs: ride.endedAtMs,
+      durationMs: ride.durationMs,
+      distanceMeters: ride.distanceMeters,
+      avgSpeedMps: ride.avgSpeedMps,
+      maxSpeedMps: ride.maxSpeedMps,
+      elevationGainMeters: ride.elevationGainMeters,
+      elevationLossMeters: ride.elevationLossMeters,
+      caloriesKcal: ride.caloriesKcal,
+      movingDurationMs: ride.movingDurationMs,
+      avgHeartRateBpm: ride.avgHeartRateBpm,
+      maxHeartRateBpm: ride.maxHeartRateBpm,
+      activityType: ride.activityType,
+    );
+    _rides.add(saved);
+    _ridePoints[id] = points;
+    return id;
+  }
+
+  @override
+  Future<List<Ride>> listRides() async =>
+      List.unmodifiable(_rides.reversed); // newest first, like the real DB query.
+
+  @override
+  Future<List<TrackPoint>> getRidePoints(int rideId) async =>
+      List.unmodifiable(_ridePoints[rideId] ?? const []);
+
+  @override
+  Future<void> deleteRide(int rideId) async {
+    _rides.removeWhere((r) => r.id == rideId);
+    _ridePoints.remove(rideId);
+  }
+
+  Future<void> dispose() => Future.wait([
+        _controller.close(),
+        _heartRateController.close(),
+        _connectionController.close(),
+        _scanController.close(),
+      ]);
+
+  final _heartRateController = StreamController<HeartRateReading>.broadcast();
+  final _connectionController = StreamController<bool>.broadcast();
+  final _scanController = StreamController<BleSensorDevice>.broadcast();
+
+  @override
+  Future<bool> checkBlePermission() async => true;
+
+  @override
+  Future<bool> requestBlePermission() async => true;
+
+  @override
+  Future<bool> isBluetoothEnabled() async => true;
+
+  @override
+  Future<void> startSensorScan() async {}
+
+  @override
+  Future<void> stopSensorScan() async {}
+
+  @override
+  Future<void> connectSensor(String address) async {}
+
+  @override
+  Future<void> disconnectSensor() async {}
+
+  @override
+  Future<String?> getConnectedSensorAddress() async => null;
+
+  @override
+  Stream<BleSensorDevice> get sensorScanResults => _scanController.stream;
+
+  @override
+  Stream<HeartRateReading> get heartRateStream => _heartRateController.stream;
+
+  @override
+  Stream<bool> get sensorConnectionState => _connectionController.stream;
+}
