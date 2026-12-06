@@ -6,6 +6,9 @@ import '../../domain/repositories/ride_repository.dart';
 import '../bloc/ride/ride_bloc.dart';
 import '../bloc/ride/ride_event.dart';
 import '../bloc/ride/ride_state.dart';
+import '../theme/app_colors.dart';
+import '../widgets/glass_list_row.dart';
+import '../widgets/glass_section_header.dart';
 import '../widgets/glass_surface.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -146,11 +149,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-    final navGlassColor = isDark
-        ? const Color(0xFF0E1525).withValues(alpha: 0.72)
-        : const Color(0xFFF2F6FC).withValues(alpha: 0.72);
-    final headerColor = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final navGlassColor = AppColors.navGlass(context);
 
     return CupertinoPageScaffold(
       backgroundColor: CupertinoColors.transparent,
@@ -180,14 +179,15 @@ class _SettingsScreenState extends State<SettingsScreen>
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  _SectionHeader(title: 'PERMISSIONS', color: headerColor),
+                  GlassSectionHeader(title: 'PERMISSIONS'),
                   const SizedBox(height: 8),
                   GlassSurface(
                     borderRadius: 22,
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     child: Column(
                       children: [
-                        _PermissionRow(
+                        _permissionRow(
+                          context,
                           icon: CupertinoIcons.location_fill,
                           iconColor: CupertinoColors.systemBlue,
                           title: 'Location Access',
@@ -197,9 +197,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                           grantedText: 'Granted',
                           deniedText: 'Required',
                           onTap: _handleLocationTap,
+                          showDivider: true,
                         ),
-                        _Divider(),
-                        _PermissionRow(
+                        _permissionRow(
+                          context,
                           icon: CupertinoIcons.bell_fill,
                           iconColor: CupertinoColors.systemOrange,
                           title: 'Notifications',
@@ -209,9 +210,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                           grantedText: 'Allowed',
                           deniedText: 'Off',
                           onTap: _handleNotificationTap,
+                          showDivider: true,
                         ),
-                        _Divider(),
-                        _PermissionRow(
+                        _permissionRow(
+                          context,
                           icon: CupertinoIcons.antenna_radiowaves_left_right,
                           iconColor: CupertinoColors.systemGreen,
                           title: 'Device GPS',
@@ -221,12 +223,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                           grantedText: 'Enabled',
                           deniedText: 'Off',
                           onTap: _handleGpsTap,
+                          showDivider: true,
                         ),
-                        _Divider(),
-                        _ActionRow(
+                        GlassListRow(
                           icon: CupertinoIcons.slider_horizontal_3,
                           iconColor: CupertinoColors.systemIndigo,
                           title: 'Open Android App Settings',
+                          trailing: const CupertinoListTileChevron(),
                           onTap: () {
                             HapticFeedback.selectionClick();
                             context.read<RideRepository>().openAppSettings();
@@ -236,7 +239,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   ),
                   const SizedBox(height: 20),
-                  _SectionHeader(title: 'RIDE OPTIONS', color: headerColor),
+                  GlassSectionHeader(title: 'RIDE OPTIONS'),
                   const SizedBox(height: 8),
                   GlassSurface(
                     borderRadius: 22,
@@ -245,32 +248,38 @@ class _SettingsScreenState extends State<SettingsScreen>
                       children: [
                         BlocSelector<RideBloc, RideState, bool>(
                           selector: (state) => state.isMetric,
-                          builder: (context, isMetric) => _SwitchRow(
+                          builder: (context, isMetric) => GlassListRow(
                             icon: CupertinoIcons.speedometer,
                             iconColor: CupertinoColors.systemBlue,
                             title: 'Use Metric Units (km, km/h)',
-                            value: isMetric,
-                            onChanged: (_) {
-                              HapticFeedback.selectionClick();
-                              context.read<RideBloc>().add(const RideUnitsToggled());
-                            },
+                            wrapSemantics: false,
+                            trailing: CupertinoSwitch(
+                              value: isMetric,
+                              onChanged: (_) {
+                                HapticFeedback.selectionClick();
+                                context.read<RideBloc>().add(const RideUnitsToggled());
+                              },
+                            ),
+                            showDivider: true,
                           ),
                         ),
-                        _Divider(),
                         BlocSelector<RideBloc, RideState, bool>(
                           selector: (state) => state.isFullScreen,
-                          builder: (context, isFullScreen) => _SwitchRow(
+                          builder: (context, isFullScreen) => GlassListRow(
                             icon: CupertinoIcons.fullscreen,
                             iconColor: CupertinoColors.systemTeal,
                             title: 'Full-Screen GPS Mode',
-                            value: isFullScreen,
-                            onChanged: (_) {
-                              HapticFeedback.selectionClick();
-                              context.read<RideBloc>().add(const RideFullScreenToggled());
-                            },
+                            wrapSemantics: false,
+                            trailing: CupertinoSwitch(
+                              value: isFullScreen,
+                              onChanged: (_) {
+                                HapticFeedback.selectionClick();
+                                context.read<RideBloc>().add(const RideFullScreenToggled());
+                              },
+                            ),
+                            showDivider: true,
                           ),
                         ),
-                        _Divider(),
                         BlocSelector<RideBloc, RideState, (double, bool)>(
                           selector: (state) => (state.riderWeightKg, state.isMetric),
                           builder: (context, data) {
@@ -278,11 +287,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                             final displayValue = isMetric
                                 ? '${weightKg.round()} kg'
                                 : '${(weightKg * 2.20462).round()} lb';
-                            return _ActionRow(
+                            return GlassListRow(
                               icon: CupertinoIcons.person_crop_circle,
                               iconColor: CupertinoColors.systemPurple,
                               title: 'Weight',
-                              trailing: displayValue,
+                              semanticLabel: 'Weight, $displayValue',
+                              trailing: _actionTrailing(context, displayValue),
                               onTap: () => _handleWeightTap(weightKg, isMetric),
                             );
                           },
@@ -291,19 +301,45 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   ),
                   const SizedBox(height: 20),
-                  _SectionHeader(title: 'ABOUT', color: headerColor),
+                  GlassSectionHeader(title: 'DATA & BACKUP'),
                   const SizedBox(height: 8),
                   GlassSurface(
                     borderRadius: 22,
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     child: Column(
                       children: [
-                        const _InfoRow(label: 'App Name', value: 'Cycle Track'),
-                        _Divider(),
-                        const _InfoRow(
-                          label: 'GPS Engine',
-                          value: 'Native LocationManager',
+                        _infoRow(
+                          context,
+                          'Storage',
+                          'This device only',
+                          showDivider: true,
                         ),
+                        GlassListRow(
+                          icon: CupertinoIcons.cloud_upload,
+                          iconColor: CupertinoColors.systemBlue,
+                          title: 'Back Up Rides',
+                          subtitle:
+                              'Rides live only on this phone. Enable Android Backup, or '
+                              'export a ride (share icon on its detail screen) so a '
+                              'reinstall or device change never loses your history.',
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            context.read<RideRepository>().openAppSettings();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  GlassSectionHeader(title: 'ABOUT'),
+                  const SizedBox(height: 8),
+                  GlassSurface(
+                    borderRadius: 22,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: Column(
+                      children: [
+                        _infoRow(context, 'App Name', 'Cycle Track', showDivider: true),
+                        _infoRow(context, 'GPS Engine', 'Native LocationManager'),
                       ],
                     ),
                   ),
@@ -317,274 +353,70 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.color});
 
-  final String title;
-  final Color color;
+/// A tappable permission row using the shared [GlassListRow]: an icon
+/// badge, title/subtitle, and a colored granted/denied status pill.
+Widget _permissionRow(
+  BuildContext context, {
+  required IconData icon,
+  required Color iconColor,
+  required String title,
+  required String subtitle,
+  required bool granted,
+  required bool loading,
+  required String grantedText,
+  required String deniedText,
+  required VoidCallback onTap,
+  bool showDivider = false,
+}) {
+  final statusColor = CupertinoDynamicColor.resolve(
+    granted ? CupertinoColors.systemGreen : CupertinoColors.systemRed,
+    context,
+  );
+  final statusText = loading ? '...' : (granted ? grantedText : deniedText);
 
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 6),
+  return GlassListRow(
+    icon: icon,
+    iconColor: iconColor,
+    title: title,
+    subtitle: subtitle,
+    onTap: onTap,
+    showDivider: showDivider,
+    semanticLabel: '$title, $statusText. $subtitle',
+    trailing: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: statusColor.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.6,
-          color: color,
-        ),
+        statusText,
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: statusColor),
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _PermissionRow extends StatelessWidget {
-  const _PermissionRow({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.subtitle,
-    required this.granted,
-    required this.loading,
-    required this.grantedText,
-    required this.deniedText,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final String subtitle;
-  final bool granted;
-  final bool loading;
-  final String grantedText;
-  final String deniedText;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final labelColor = CupertinoColors.label.resolveFrom(context);
-    final mutedColor = CupertinoColors.secondaryLabel.resolveFrom(context);
-    final statusColor = CupertinoDynamicColor.resolve(
-      granted ? CupertinoColors.systemGreen : CupertinoColors.systemRed,
-      context,
-    );
-    final statusText = loading ? '...' : (granted ? grantedText : deniedText);
-
-    return Semantics(
-      button: true,
-      label: '$title, $statusText. $subtitle',
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, size: 17, color: iconColor),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: labelColor,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(fontSize: 12, color: mutedColor),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  statusText,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: statusColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+/// The trailing value + chevron used by a tappable "action" [GlassListRow]
+/// (e.g. the Weight row): a muted value followed by a disclosure chevron.
+Widget _actionTrailing(BuildContext context, String value) {
+  final mutedColor = CupertinoColors.secondaryLabel.resolveFrom(context);
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(value, style: TextStyle(fontSize: 15, color: mutedColor)),
+      const SizedBox(width: 6),
+      const CupertinoListTileChevron(),
+    ],
+  );
 }
 
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.onTap,
-    this.trailing,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final VoidCallback onTap;
-  final String? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final labelColor = CupertinoColors.label.resolveFrom(context);
-    final mutedColor = CupertinoColors.secondaryLabel.resolveFrom(context);
-    return Semantics(
-      button: true,
-      label: trailing == null ? title : '$title, $trailing',
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, size: 17, color: iconColor),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: labelColor,
-                  ),
-                ),
-              ),
-              if (trailing != null) ...[
-                Text(
-                  trailing!,
-                  style: TextStyle(fontSize: 15, color: mutedColor),
-                ),
-                const SizedBox(width: 6),
-              ],
-              const CupertinoListTileChevron(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SwitchRow extends StatelessWidget {
-  const _SwitchRow({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final labelColor = CupertinoColors.label.resolveFrom(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 17, color: iconColor),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-                color: labelColor,
-              ),
-            ),
-          ),
-          CupertinoSwitch(value: value, onChanged: onChanged),
-        ],
-      ),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final labelColor = CupertinoColors.label.resolveFrom(context);
-    final valueColor = CupertinoColors.secondaryLabel.resolveFrom(context);
-    return Semantics(
-      label: '$label: $value',
-      excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label, style: TextStyle(fontSize: 15, color: labelColor)),
-            Text(value, style: TextStyle(fontSize: 15, color: valueColor)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Divider extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 0.5,
-      color: CupertinoColors.separator.resolveFrom(context).withValues(alpha: 0.35),
-    );
-  }
+/// A static label/value row using the shared [GlassListRow].
+Widget _infoRow(BuildContext context, String label, String value, {bool showDivider = false}) {
+  final valueColor = CupertinoColors.secondaryLabel.resolveFrom(context);
+  return GlassListRow(
+    title: label,
+    showDivider: showDivider,
+    trailing: Text(value, style: TextStyle(fontSize: 15, color: valueColor)),
+  );
 }

@@ -3,7 +3,10 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import '../../core/utils/ride_math.dart';
 import '../../core/utils/ride_stats.dart';
 import '../../domain/entities/ride.dart';
+import '../theme/app_colors.dart';
+import 'glass_divider.dart';
 import 'glass_surface.dart';
+import 'stat_tile.dart';
 
 /// Weekly/monthly totals and a riding streak, derived from the full ride
 /// history — no new persistence, just aggregation over what's already saved.
@@ -16,8 +19,8 @@ class HistoryStatsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stats = computeRideStats(rides);
-    final labelColor = CupertinoColors.label.resolveFrom(context);
-    final secondaryColor = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final labelColor = AppColors.label(context);
+    final secondaryColor = AppColors.secondaryLabel(context);
 
     final weekDist =
         '${RideUnits.distanceValue(stats.weekDistanceMeters, isMetric: isMetric)} ${RideUnits.distanceUnit(isMetric: isMetric)}';
@@ -42,31 +45,16 @@ class HistoryStatsCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: _StatColumn(
-                    label: 'This Week',
-                    primary: weekDist,
-                    secondary: weekTime,
-                    labelColor: labelColor,
-                    secondaryColor: secondaryColor,
-                  ),
+                  child: StatTile(label: 'This Week', value: weekDist, secondaryLine: weekTime, card: false),
                 ),
-                _VerticalDivider(color: secondaryColor),
+                GlassDivider.vertical(color: secondaryColor),
                 Expanded(
-                  child: _StatColumn(
-                    label: 'This Month',
-                    primary: monthDist,
-                    secondary: monthTime,
-                    labelColor: labelColor,
-                    secondaryColor: secondaryColor,
-                  ),
+                  child: StatTile(label: 'This Month', value: monthDist, secondaryLine: monthTime, card: false),
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            Container(
-              height: 0.5,
-              color: CupertinoColors.separator.resolveFrom(context).withValues(alpha: 0.35),
-            ),
+            const GlassDivider(),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -74,7 +62,7 @@ class HistoryStatsCard extends StatelessWidget {
                   CupertinoIcons.flame_fill,
                   size: 18,
                   color: stats.currentStreakDays > 0
-                      ? CupertinoColors.systemOrange.resolveFrom(context)
+                      ? AppColors.warning(context)
                       : secondaryColor,
                 ),
                 const SizedBox(width: 8),
@@ -92,55 +80,6 @@ class HistoryStatsCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _StatColumn extends StatelessWidget {
-  const _StatColumn({
-    required this.label,
-    required this.primary,
-    required this.secondary,
-    required this.labelColor,
-    required this.secondaryColor,
-  });
-
-  final String label;
-  final String primary;
-  final String secondary;
-  final Color labelColor;
-  final Color secondaryColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: secondaryColor),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          primary,
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: labelColor),
-        ),
-        Text(secondary, style: TextStyle(fontSize: 12, color: secondaryColor)),
-      ],
-    );
-  }
-}
-
-class _VerticalDivider extends StatelessWidget {
-  const _VerticalDivider({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: Container(width: 0.5, height: 44, color: color.withValues(alpha: 0.25)),
     );
   }
 }

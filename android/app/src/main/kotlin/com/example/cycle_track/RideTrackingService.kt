@@ -161,6 +161,7 @@ class RideTrackingService : Service(), LocationListener {
             "lon" to location.longitude,
             "altitude" to location.altitude,
             "speedMps" to if (location.hasSpeed()) location.speed.toDouble() else 0.0,
+            "hasSpeed" to location.hasSpeed(),
             "accuracy" to if (location.hasAccuracy()) location.accuracy.toDouble() else 999.0,
             "timestampMs" to location.time,
         )

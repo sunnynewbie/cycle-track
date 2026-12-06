@@ -9,19 +9,19 @@ import '../../domain/entities/ride.dart';
 import '../bloc/ride/ride_bloc.dart';
 import '../bloc/ride/ride_event.dart';
 import '../bloc/ride/ride_state.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_text.dart';
 import '../widgets/effort_timeline.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/route_canvas.dart';
+import '../widgets/stat_tile.dart';
 
 class LiveRideScreen extends StatelessWidget {
   const LiveRideScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-    final navGlassColor = isDark
-        ? const Color(0xFF0E1525).withValues(alpha: 0.72)
-        : const Color(0xFFF2F6FC).withValues(alpha: 0.72);
+    final navGlassColor = AppColors.navGlass(context);
 
     return BlocListener<RideBloc, RideState>(
       listenWhen: (prev, curr) => prev.status != curr.status,
@@ -162,7 +162,7 @@ class LiveRideScreen extends StatelessWidget {
                               distanceMeters: state.distanceMeters,
                               isMetric: state.isMetric,
                             ),
-                            builder: (context, data) => _MetricTile(
+                            builder: (context, data) => StatTile(
                               icon: CupertinoIcons.map_pin_ellipse,
                               iconColor: CupertinoColors.systemBlue,
                               label: 'Distance',
@@ -178,7 +178,7 @@ class LiveRideScreen extends StatelessWidget {
                         Expanded(
                           child: BlocSelector<RideBloc, RideState, Duration>(
                             selector: (state) => state.elapsedDuration,
-                            builder: (context, duration) => _MetricTile(
+                            builder: (context, duration) => StatTile(
                               icon: CupertinoIcons.timer,
                               iconColor: CupertinoColors.systemIndigo,
                               label: 'Duration',
@@ -203,7 +203,7 @@ class LiveRideScreen extends StatelessWidget {
                               movingAvgSpeedMps: state.movingAvgSpeedMps,
                               isMetric: state.isMetric,
                             ),
-                            builder: (context, data) => _MetricTile(
+                            builder: (context, data) => StatTile(
                               icon: CupertinoIcons.speedometer,
                               iconColor: CupertinoColors.systemOrange,
                               label: 'Avg Speed',
@@ -233,7 +233,7 @@ class LiveRideScreen extends StatelessWidget {
                               elevationLossMeters: state.elevationLossMeters,
                               isMetric: state.isMetric,
                             ),
-                            builder: (context, data) => _MetricTile(
+                            builder: (context, data) => StatTile(
                               icon: CupertinoIcons.arrow_up_right,
                               iconColor: CupertinoColors.systemGreen,
                               label: 'Elev Gain',
@@ -254,7 +254,7 @@ class LiveRideScreen extends StatelessWidget {
                       width: double.infinity,
                       child: BlocSelector<RideBloc, RideState, double>(
                         selector: (state) => state.caloriesKcal,
-                        builder: (context, kcal) => _MetricTile(
+                        builder: (context, kcal) => StatTile(
                           icon: CupertinoIcons.flame_fill,
                           iconColor: CupertinoColors.systemRed,
                           label: 'Calories',
@@ -390,9 +390,8 @@ class _SpeedHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labelColor = CupertinoColors.label.resolveFrom(context);
-    final secondaryColor = CupertinoColors.secondaryLabel.resolveFrom(context);
-    final warnColor = CupertinoColors.systemOrange.resolveFrom(context);
+    final secondaryColor = AppColors.secondaryLabel(context);
+    final warnColor = AppColors.warning(context);
 
     final (statusLabel, statusColor) = switch (status) {
       RideStatus.idle => ('Ready', CupertinoColors.systemGrey),
@@ -448,25 +447,9 @@ class _SpeedHeroCard extends StatelessWidget {
             const SizedBox(height: 10),
             FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(
-                speedStr,
-                style: TextStyle(
-                  fontSize: 72,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -2.0,
-                  color: labelColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
+              child: AppText(speedStr, role: AppTextRole.heroValue),
             ),
-            Text(
-              unitStr,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: secondaryColor,
-              ),
-            ),
+            AppText(unitStr, role: AppTextRole.heroUnit),
           ],
         ),
       ),
@@ -499,114 +482,8 @@ class _StatusPill extends StatelessWidget {
             decoration: BoxDecoration(color: resolved, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: resolved,
-            ),
-          ),
+          AppText(label, role: AppTextRole.pill, color: resolved),
         ],
-      ),
-    );
-  }
-}
-
-class _MetricTile extends StatelessWidget {
-  const _MetricTile({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.value,
-    required this.unit,
-    this.secondaryLine,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String value;
-  final String unit;
-  final String? secondaryLine;
-
-  @override
-  Widget build(BuildContext context) {
-    final labelColor = CupertinoColors.label.resolveFrom(context);
-    final secondaryColor = CupertinoColors.secondaryLabel.resolveFrom(context);
-    final spoken = unit.isEmpty ? '$label: $value' : '$label: $value $unit';
-
-    return Semantics(
-      label: spoken,
-      excludeSemantics: true,
-      child: GlassSurface(
-        borderRadius: 22,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 17, color: iconColor),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: secondaryColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      color: labelColor,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  if (unit.isNotEmpty) ...[
-                    const SizedBox(width: 4),
-                    Text(
-                      unit,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: secondaryColor,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (secondaryLine != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                secondaryLine!,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: secondaryColor,
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }
@@ -836,7 +713,7 @@ class _FullScreenCockpit extends StatelessWidget {
                             children: [
                               Icon(CupertinoIcons.fullscreen_exit, size: 16),
                               SizedBox(width: 6),
-                              Text('Exit', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                              AppText('Exit', role: AppTextRole.pill),
                             ],
                           ),
                         ),
@@ -884,7 +761,7 @@ class _FullScreenCockpit extends StatelessWidget {
                           distanceMeters: state.distanceMeters,
                           isMetric: state.isMetric,
                         ),
-                        builder: (context, data) => _MetricTile(
+                        builder: (context, data) => StatTile(
                           icon: CupertinoIcons.map_pin_ellipse,
                           iconColor: CupertinoColors.systemBlue,
                           label: 'Distance',
@@ -900,7 +777,7 @@ class _FullScreenCockpit extends StatelessWidget {
                     Expanded(
                       child: BlocSelector<RideBloc, RideState, Duration>(
                         selector: (state) => state.elapsedDuration,
-                        builder: (context, duration) => _MetricTile(
+                        builder: (context, duration) => StatTile(
                           icon: CupertinoIcons.timer,
                           iconColor: CupertinoColors.systemIndigo,
                           label: 'Duration',
@@ -987,14 +864,7 @@ class _GlassSegment extends StatelessWidget {
               Icon(icon, size: 15, color: contentColor),
               const SizedBox(width: 6),
             ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: contentColor,
-              ),
-            ),
+            AppText(label, role: AppTextRole.pill, color: contentColor),
           ],
         ),
       ),
@@ -1028,10 +898,7 @@ class _ErrorBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  message,
-                  style: TextStyle(color: red, fontSize: 13, fontWeight: FontWeight.w500),
-                ),
+                AppText(message, role: AppTextRole.caption, color: red),
                 const SizedBox(height: 4),
                 CupertinoButton(
                   padding: EdgeInsets.zero,

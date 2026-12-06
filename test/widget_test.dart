@@ -408,7 +408,10 @@ void main() {
           timestampMs: 2000,
         ),
       );
-      // Second valid point ~111m north over 10s (11.1 m/s), +5m altitude, 8 m/s.
+      // Second valid point ~111m north over 10s (11.1 m/s geometric), +5m
+      // altitude, but the provider reports 8 m/s. Distance now integrates the
+      // provider's (lower-noise) speed over dt rather than the raw position
+      // delta, so it tracks the reported 8 m/s, not the geometric 11.1 m/s.
       repo.emitPoint(
         const TrackPoint(
           lat: 0.001,
@@ -422,7 +425,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       expect(bloc.state.points.length, 2);
-      expect(bloc.state.distanceMeters, closeTo(111.2, 1.0));
+      expect(bloc.state.distanceMeters, closeTo(80.0, 1.0));
       expect(bloc.state.maxSpeedMps, 8.0);
       expect(bloc.state.elevationGainMeters, 5.0);
 
@@ -440,7 +443,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       expect(bloc.state.points.length, 2);
-      expect(bloc.state.distanceMeters, closeTo(111.2, 1.0));
+      expect(bloc.state.distanceMeters, closeTo(80.0, 1.0));
       expect(bloc.state.currentSpeedMps, 0.0);
 
       bloc.add(const RideStopped());

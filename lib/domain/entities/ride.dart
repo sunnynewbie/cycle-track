@@ -13,6 +13,7 @@ class TrackPoint extends Equatable {
     required this.timestampMs,
     this.verticalAccuracy,
     this.speedAccuracy,
+    this.hasSpeed = true,
   });
 
   final double lat;
@@ -29,6 +30,12 @@ class TrackPoint extends Equatable {
   /// Speed accuracy in m/s (Android API 26+). Null when unavailable.
   final double? speedAccuracy;
 
+  /// Whether [speedMps] is a real Doppler-derived reading from the location
+  /// provider, rather than the `0.0` fallback used when the provider has no
+  /// speed for this fix. Distance accumulation must not treat that fallback
+  /// as "stationary" — see `RideBloc`.
+  final bool hasSpeed;
+
   @override
   List<Object?> get props => [
         lat,
@@ -39,6 +46,7 @@ class TrackPoint extends Equatable {
         timestampMs,
         verticalAccuracy,
         speedAccuracy,
+        hasSpeed,
       ];
 }
 

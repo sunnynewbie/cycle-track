@@ -8,6 +8,8 @@ import '../bloc/history/history_event.dart';
 import '../bloc/history/history_state.dart';
 import '../bloc/ride/ride_bloc.dart';
 import '../bloc/ride/ride_state.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_text.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/history_stats_card.dart';
 import '../widgets/live_activity_pill.dart';
@@ -31,10 +33,8 @@ class HistoryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-    final navGlassColor = isDark
-        ? const Color(0xFF0E1525).withValues(alpha: 0.72)
-        : const Color(0xFFF2F6FC).withValues(alpha: 0.72);
+    final isDark = AppColors.isDark(context);
+    final navGlassColor = AppColors.navGlass(context);
 
     return CupertinoPageScaffold(
       backgroundColor: CupertinoColors.transparent,
@@ -100,13 +100,10 @@ class HistoryScreen extends StatelessWidget {
                               color: CupertinoColors.systemRed,
                             ),
                             const SizedBox(height: 10),
-                            Text(
+                            AppText(
                               historyState.errorMessage ?? 'Could not load rides.',
+                              role: AppTextRole.body,
                               textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: CupertinoColors.secondaryLabel.resolveFrom(context),
-                              ),
                             ),
                             const SizedBox(height: 12),
                             GlassSurface(
@@ -153,24 +150,14 @@ class HistoryScreen extends StatelessWidget {
                             Icon(
                               CupertinoIcons.compass,
                               size: 44,
-                              color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                              color: AppColors.secondaryLabel(context),
                             ),
                             const SizedBox(height: 12),
-                            Text(
-                              'No Rides Yet',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                                color: CupertinoColors.label.resolveFrom(context),
-                              ),
-                            ),
+                            const AppText('No Rides Yet', role: AppTextRole.emptyTitle),
                             const SizedBox(height: 4),
-                            Text(
+                            const AppText(
                               'Start your first ride in the Ride tab.',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: CupertinoColors.secondaryLabel.resolveFrom(context),
-                              ),
+                              role: AppTextRole.body,
                             ),
                           ],
                         ),
@@ -245,22 +232,11 @@ class HistoryScreen extends StatelessWidget {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          Text(
-                                            dateLabel,
-                                            style: TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w600,
-                                              color: CupertinoColors.label.resolveFrom(context),
-                                            ),
-                                          ),
+                                          AppText(dateLabel, role: AppTextRole.listTitle),
                                           const SizedBox(height: 3),
-                                          Text(
+                                          AppText(
                                             '$dist $distUnit  •  $dur  •  $avg $spdUnit',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: CupertinoColors.secondaryLabel
-                                                  .resolveFrom(context),
-                                            ),
+                                            role: AppTextRole.caption,
                                           ),
                                         ],
                                       ),
