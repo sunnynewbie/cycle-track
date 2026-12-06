@@ -417,7 +417,26 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         );
         return;
       }
-      distance += segmentM;
+      // At running/walking speeds, position noise is often comparable to or
+      // larger than the actual per-fix displacement, so summing raw position
+      // deltas can double-or-worse-count distance from jitter alone. The
+      // provider's Doppler-derived speed has much lower noise at these
+      // speeds, so prefer integrating that over dt whenever both fixes have
+      // a real (non-fallback) speed reading with sane accuracy; otherwise
+      // fall back to the position delta exactly as before.
+      final speedAccuracyOk =
+          raw.speedAccuracy == null || raw.speedAccuracy! <= 1.5;
+      // isMoving already proved real movement from position alone, so an
+      // exact 0.0 here — floating-point sensor noise means a genuine Doppler
+      // reading while moving is never precisely zero — means this provider's
+      // "hasSpeed" is a non-informative default rather than a real reading;
+      // trust the position delta instead of silently dropping the distance.
+      final useSpeedIntegration = raw.hasSpeed &&
+          prevRaw.hasSpeed &&
+          speedAccuracyOk &&
+          dtSec > 0 &&
+          raw.speedMps > 0.0;
+      distance += useSpeedIntegration ? raw.speedMps * dtSec : segmentM;
 
       if (dtSec > 0) {
         final speedForEffort = impliedSpeed > 0 ? impliedSpeed : raw.speedMps;

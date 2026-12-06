@@ -9,7 +9,10 @@ import '../../domain/repositories/ride_repository.dart';
 import '../bloc/history/history_bloc.dart';
 import '../bloc/history/history_event.dart';
 import '../bloc/ride/ride_bloc.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_text.dart';
 import '../widgets/effort_timeline.dart';
+import '../widgets/glass_list_row.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/route_canvas.dart';
 
@@ -154,10 +157,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
   Widget build(BuildContext context) {
     final ride = widget.ride;
     final isMetric = context.select<RideBloc, bool>((bloc) => bloc.state.isMetric);
-    final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-    final navGlassColor = isDark
-        ? const Color(0xFF0E1525).withValues(alpha: 0.72)
-        : const Color(0xFFF2F6FC).withValues(alpha: 0.72);
+    final navGlassColor = AppColors.navGlass(context);
 
     return CupertinoPageScaffold(
       backgroundColor: CupertinoColors.transparent,
@@ -230,47 +230,25 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 child: Column(
                   children: [
-                    _DetailRow(
-                      label: 'Distance',
-                      value:
-                          '${RideUnits.distanceValue(ride.distanceMeters, isMetric: isMetric)} ${RideUnits.distanceUnit(isMetric: isMetric)}',
+                    _detailRow(context, 'Distance',
+                        '${RideUnits.distanceValue(ride.distanceMeters, isMetric: isMetric)} ${RideUnits.distanceUnit(isMetric: isMetric)}'),
+                    _detailRow(
+                      context,
+                      'Duration',
+                      RideUnits.formatDuration(Duration(milliseconds: ride.durationMs)),
                     ),
-                    _DetailRow(
-                      label: 'Duration',
-                      value: RideUnits.formatDuration(
-                        Duration(milliseconds: ride.durationMs),
-                      ),
-                    ),
-                    _DetailRow(
-                      label: 'Average Speed',
-                      value:
-                          '${RideUnits.speedValue(ride.avgSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}',
-                    ),
-                    _DetailRow(
-                      label: 'Moving Avg Speed',
-                      value:
-                          '${RideUnits.speedValue(ride.movingAvgSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}',
-                    ),
-                    _DetailRow(
-                      label: 'Max Speed',
-                      value:
-                          '${RideUnits.speedValue(ride.maxSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}',
-                    ),
-                    _DetailRow(
-                      label: 'Elevation Gain',
-                      value:
-                          '${RideUnits.elevationValue(ride.elevationGainMeters, isMetric: isMetric)} ${RideUnits.elevationUnit(isMetric: isMetric)}',
-                    ),
-                    _DetailRow(
-                      label: 'Elevation Loss',
-                      value:
-                          '${RideUnits.elevationValue(ride.elevationLossMeters, isMetric: isMetric)} ${RideUnits.elevationUnit(isMetric: isMetric)}',
-                    ),
-                    _DetailRow(
-                      label: 'Calories',
-                      value: '${ride.caloriesKcal.round()} kcal',
-                      showDivider: false,
-                    ),
+                    _detailRow(context, 'Average Speed',
+                        '${RideUnits.speedValue(ride.avgSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}'),
+                    _detailRow(context, 'Moving Avg Speed',
+                        '${RideUnits.speedValue(ride.movingAvgSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}'),
+                    _detailRow(context, 'Max Speed',
+                        '${RideUnits.speedValue(ride.maxSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}'),
+                    _detailRow(context, 'Elevation Gain',
+                        '${RideUnits.elevationValue(ride.elevationGainMeters, isMetric: isMetric)} ${RideUnits.elevationUnit(isMetric: isMetric)}'),
+                    _detailRow(context, 'Elevation Loss',
+                        '${RideUnits.elevationValue(ride.elevationLossMeters, isMetric: isMetric)} ${RideUnits.elevationUnit(isMetric: isMetric)}'),
+                    _detailRow(context, 'Calories', '${ride.caloriesKcal.round()} kcal',
+                        showDivider: false),
                   ],
                 ),
               ),
@@ -286,15 +264,8 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 child: Column(
                   children: [
-                    _DetailRow(
-                      label: 'Started',
-                      value: _formatFullDate(ride.startedAtMs),
-                    ),
-                    _DetailRow(
-                      label: 'GPS Samples',
-                      value: '${_points.length}',
-                      showDivider: false,
-                    ),
+                    _detailRow(context, 'Started', _formatFullDate(ride.startedAtMs)),
+                    _detailRow(context, 'GPS Samples', '${_points.length}', showDivider: false),
                   ],
                 ),
               ),
@@ -306,56 +277,18 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
   }
 }
 
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.label,
-    required this.value,
-    this.showDivider = true,
-  });
-
-  final String label;
-  final String value;
-  final bool showDivider;
-
-  @override
-  Widget build(BuildContext context) {
-    final labelColor = CupertinoColors.label.resolveFrom(context);
-    final valueColor = CupertinoColors.secondaryLabel.resolveFrom(context);
-    final dividerColor = CupertinoColors.separator.resolveFrom(context);
-
-    return Semantics(
-      label: '$label: $value',
-      excludeSemantics: true,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(label, style: TextStyle(fontSize: 16, color: labelColor)),
-                Flexible(
-                  child: Text(
-                    value,
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: valueColor,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (showDivider)
-            Container(
-              height: 0.5,
-              color: dividerColor.withValues(alpha: 0.35),
-            ),
-        ],
-      ),
-    );
-  }
+/// A label/value row using the shared [GlassListRow], styled and spoken
+/// exactly as this screen's rows always have been.
+Widget _detailRow(
+  BuildContext context,
+  String label,
+  String value, {
+  bool showDivider = true,
+}) {
+  return GlassListRow(
+    title: label,
+    semanticLabel: '$label: $value',
+    showDivider: showDivider,
+    trailing: AppText(value, role: AppTextRole.detailValue, textAlign: TextAlign.end),
+  );
 }

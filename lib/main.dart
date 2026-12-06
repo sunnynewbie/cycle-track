@@ -13,6 +13,8 @@ import 'presentation/bloc/ride/ride_state.dart';
 import 'presentation/screens/history_screen.dart';
 import 'presentation/screens/live_ride_screen.dart';
 import 'presentation/screens/settings_screen.dart';
+import 'presentation/theme/app_colors.dart';
+import 'presentation/widgets/app_text.dart';
 import 'presentation/widgets/glass_surface.dart';
 
 void main() async {
@@ -189,8 +191,8 @@ class _TabPillItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = CupertinoColors.systemBlue.resolveFrom(context);
-    final inactiveColor = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final activeColor = AppColors.accent(context);
+    final inactiveColor = AppColors.secondaryLabel(context);
 
     return Semantics(
       button: true,
@@ -220,13 +222,10 @@ class _TabPillItem extends StatelessWidget {
                   color: selected ? activeColor : inactiveColor,
                 ),
                 const SizedBox(width: 6),
-                Text(
+                AppText(
                   label,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? activeColor : inactiveColor,
-                  ),
+                  role: selected ? AppTextRole.tabLabelSelected : AppTextRole.tabLabel,
+                  color: selected ? activeColor : inactiveColor,
                 ),
               ],
             ),

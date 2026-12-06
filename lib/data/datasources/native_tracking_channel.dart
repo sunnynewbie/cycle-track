@@ -138,6 +138,7 @@ class NativeTrackingChannel {
             timestampMs: (map['timestampMs'] as num).toInt(),
             verticalAccuracy: (map['verticalAccuracy'] as num?)?.toDouble(),
             speedAccuracy: (map['speedAccuracy'] as num?)?.toDouble(),
+            hasSpeed: (map['hasSpeed'] as bool?) ?? true,
           );
         });
     return _locationStream!;

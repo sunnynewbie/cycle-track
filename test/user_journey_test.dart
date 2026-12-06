@@ -73,6 +73,22 @@ Future<void> _tapFinder(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+/// As [_tap], but invokes the row's `onTap` callback directly instead of a
+/// geometric hit test. Needed for a tappable `GlassListRow`: the
+/// `liquid_glass_renderer` package's FakeGlass software fallback (used
+/// whenever Impeller isn't available, as in this test environment) can
+/// mis-transform hit-test coordinates for content under a `GlassSurface`,
+/// swallowing a real tap before it ever reaches the row's own
+/// `GestureDetector` — a rendering-only quirk, not a bug in the row itself.
+Future<void> _tapGlassRow(WidgetTester tester, String text) async {
+  final detector = find
+      .ancestor(of: find.text(text).first, matching: find.byType(GestureDetector))
+      .first;
+  tester.widget<GestureDetector>(detector).onTap!();
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   // A short, known-good pair of GPS fixes: ~111m apart, well inside both
   // cycling's and run/walk's speed-filter ranges, so either activity mode
@@ -89,7 +105,7 @@ void main() {
     lat: 37.7759,
     lon: -122.4194,
     altitude: 12.0,
-    speedMps: 4.0,
+    speedMps: 11.12, // ~111m over 10s, matching the geometric move below.
     accuracy: 5.0,
     timestampMs: 12000,
   );
@@ -297,7 +313,7 @@ void main() {
       await _tap(tester, 'Settings');
 
       expect(find.text('75 kg'), findsWidgets);
-      await _tap(tester, 'Weight');
+      await _tapGlassRow(tester, 'Weight');
 
       await tester.enterText(find.byType(CupertinoTextField).first, '82');
       await _tap(tester, 'Save');
