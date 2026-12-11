@@ -109,14 +109,17 @@ Future<void> _tapGlassRow(WidgetTester tester, String text) async {
 Future<void> _pressShareButton(
   WidgetTester tester,
   FakeRideRepository repo,
-  int expectedShareCount,
-) async {
+  int expectedShareCount, {
+  String label = 'Share',
+  List<({String fileName, int byteCount})>? sink,
+}) async {
+  final results = sink ?? repo.sharedImages;
   final button = tester.widget<CupertinoButton>(
-    find.widgetWithText(CupertinoButton, 'Share'),
+    find.widgetWithText(CupertinoButton, label),
   );
   await tester.runAsync(() async {
     button.onPressed!();
-    while (repo.sharedImages.length < expectedShareCount) {
+    while (results.length < expectedShareCount) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
   });
@@ -314,14 +317,37 @@ void main() {
 
       await _pressShareButton(tester, repo, 1);
       expect(repo.sharedImages, hasLength(1));
-      expect(repo.sharedImages.single.fileName, endsWith('_square.png'));
+      expect(repo.sharedImages.single.fileName, endsWith('_map_square.png'));
       expect(repo.sharedImages.single.byteCount, greaterThan(0));
 
       // Switching to the Story format and sharing again produces a second file.
       await _tap(tester, 'Story');
       await _pressShareButton(tester, repo, 2);
       expect(repo.sharedImages, hasLength(2));
-      expect(repo.sharedImages.last.fileName, endsWith('_story.png'));
+      expect(repo.sharedImages.last.fileName, endsWith('_map_story.png'));
+
+      // Strava-style options: a transparent sticker in the light theme with a
+      // different set of stats, shared and then saved to the gallery.
+      await _tap(tester, 'Sticker');
+      await _tap(tester, 'Light');
+      await _tap(tester, 'Calories');
+      await _tap(tester, 'Distance');
+      await _pressShareButton(tester, repo, 3);
+      expect(repo.sharedImages, hasLength(3));
+      expect(repo.sharedImages.last.fileName, endsWith('_sticker_story.png'));
+      expect(repo.sharedImages.last.byteCount, greaterThan(0));
+
+      expect(repo.savedImages, isEmpty);
+      await _pressShareButton(
+        tester,
+        repo,
+        1,
+        label: 'Save',
+        sink: repo.savedImages,
+      );
+      expect(repo.savedImages, hasLength(1));
+      expect(repo.savedImages.single.fileName, endsWith('_sticker_story.png'));
+      expect(find.text('Saved to your gallery.'), findsOneWidget);
 
       await repo.dispose();
     },

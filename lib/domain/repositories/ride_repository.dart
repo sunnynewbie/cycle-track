@@ -36,6 +36,7 @@ abstract class RideRepository {
     String mimeType = 'application/gpx+xml',
   });
   Future<void> shareImage(String fileName, Uint8List bytes);
+  Future<void> saveImage(String fileName, Uint8List bytes);
   Stream<TrackPoint> get locationStream;
 
   Future<bool> getIsMetric();
