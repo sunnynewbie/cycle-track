@@ -5,6 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../domain/entities/ride.dart';
 import '../../domain/repositories/ride_repository.dart';
@@ -22,14 +23,28 @@ class SharePreviewScreen extends StatefulWidget {
     required this.ride,
     required this.points,
     required this.isMetric,
+    this.pickPhoto = _pickPhotoFromGallery,
   });
 
   final Ride ride;
   final List<TrackPoint> points;
   final bool isMetric;
 
+  /// Lets the rider choose a background photo. Injectable so tests don't need
+  /// the platform gallery; returns null if the rider cancels.
+  final Future<Uint8List?> Function() pickPhoto;
+
   @override
   State<SharePreviewScreen> createState() => _SharePreviewScreenState();
+}
+
+Future<Uint8List?> _pickPhotoFromGallery() async {
+  final file = await ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    maxWidth: 2160,
+    maxHeight: 2160,
+  );
+  return file?.readAsBytes();
 }
 
 class _SharePreviewScreenState extends State<SharePreviewScreen> {
@@ -43,6 +58,7 @@ class _SharePreviewScreenState extends State<SharePreviewScreen> {
   };
   final _cardKey = GlobalKey();
   bool _busy = false;
+  Uint8List? _photo;
 
   Future<Uint8List?> _captureCard() async {
     final boundary =
@@ -56,6 +72,20 @@ class _SharePreviewScreenState extends State<SharePreviewScreen> {
   String get _fileName {
     final slug = widget.ride.activityType.fileSlug;
     return 'cycle_track_${slug}_${widget.ride.startedAtMs}_${_style.name}_${_format.name}.png';
+  }
+
+  Future<void> _onPhotoPressed() async {
+    if (_photo != null) {
+      setState(() => _photo = null);
+      return;
+    }
+    try {
+      final bytes = await widget.pickPhoto();
+      if (!mounted || bytes == null) return;
+      setState(() => _photo = bytes);
+    } catch (_) {
+      if (mounted) await _showMessage('Could not open your photos.');
+    }
   }
 
   void _toggleStat(ShareStat stat) {
@@ -163,13 +193,31 @@ class _SharePreviewScreenState extends State<SharePreviewScreen> {
                       labelOf: (v) => v.label,
                       onSelect: (v) => setState(() => _format = v),
                     ),
-                    _SegmentPicker<ShareCardTheme>(
-                      semanticsLabel: 'Card theme',
-                      values: ShareCardTheme.values,
-                      selected: _theme,
-                      labelOf: (v) => v.label,
-                      onSelect: (v) => setState(() => _theme = v),
-                    ),
+                    // A photo always uses the dark look, so the theme choice
+                    // only applies without one.
+                    if (_photo == null || _style.isTransparent)
+                      _SegmentPicker<ShareCardTheme>(
+                        semanticsLabel: 'Card theme',
+                        values: ShareCardTheme.values,
+                        selected: _theme,
+                        labelOf: (v) => v.label,
+                        onSelect: (v) => setState(() => _theme = v),
+                      ),
+                    // Stickers are transparent by design, so no photo for them.
+                    if (!_style.isTransparent)
+                      GlassSurface(
+                        borderRadius: 999,
+                        padding: const EdgeInsets.all(3),
+                        interactive: true,
+                        child: GlassSegment(
+                          label: _photo == null ? 'Add photo' : 'Remove photo',
+                          icon: _photo == null
+                              ? CupertinoIcons.photo
+                              : CupertinoIcons.xmark_circle,
+                          selected: _photo != null,
+                          onTap: _onPhotoPressed,
+                        ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -214,6 +262,7 @@ class _SharePreviewScreenState extends State<SharePreviewScreen> {
                                 style: _style,
                                 theme: _theme,
                                 stats: _stats,
+                                background: _photo,
                               ),
                             ),
                           ],

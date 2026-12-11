@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../core/utils/ride_math.dart';
@@ -147,6 +149,7 @@ class ShareCardWidget extends StatelessWidget {
       ShareStat.duration,
       ShareStat.avgSpeed,
     },
+    this.background,
   });
 
   final Ride ride;
@@ -157,14 +160,21 @@ class ShareCardWidget extends StatelessWidget {
   final ShareCardTheme theme;
   final Set<ShareStat> stats;
 
+  /// An optional photo (encoded image bytes) drawn behind the card, cropped
+  /// to fill it. Ignored for stickers, which are always transparent. When a
+  /// photo is present the dark palette is used so text stays legible.
+  final Uint8List? background;
+
   static const double _hPadding = 56;
 
   @override
   Widget build(BuildContext context) {
     final size = format.pixelSize;
     final isStory = format == ShareCardFormat.story;
-    final palette = _Palette.of(theme);
     final transparent = style.isTransparent;
+    final photo = transparent ? null : background;
+    final palette =
+        _Palette.of(photo != null ? ShareCardTheme.dark : theme);
     final selected = [
       for (final s in ShareStat.values)
         if (stats.contains(s)) s,
@@ -260,7 +270,7 @@ class ShareCardWidget extends StatelessWidget {
       height: size.height,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: transparent
+          gradient: (transparent || photo != null)
               ? null
               : LinearGradient(
                   begin: Alignment.topLeft,
@@ -271,7 +281,19 @@ class ShareCardWidget extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (!transparent) ...[
+            if (photo != null) ...[
+              Image.memory(photo, fit: BoxFit.cover, gaplessPlayback: true),
+              // Darkens the photo so white text and the route stay readable.
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x99000000), Color(0x59000000), Color(0xB3000000)],
+                  ),
+                ),
+              ),
+            ] else if (!transparent) ...[
               Positioned(
                 top: -90,
                 right: -70,
