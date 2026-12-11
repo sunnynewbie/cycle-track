@@ -86,6 +86,12 @@ class FakeRideRepository implements RideRepository {
   }
 
   final List<({String fileName, int byteCount})> sharedImages = [];
+  final List<({String fileName, int byteCount})> savedImages = [];
+
+  @override
+  Future<void> saveImage(String fileName, Uint8List bytes) async {
+    savedImages.add((fileName: fileName, byteCount: bytes.length));
+  }
 
   @override
   Future<void> shareImage(String fileName, Uint8List bytes) async {

@@ -130,6 +130,13 @@ class NativeTrackingChannel {
     });
   }
 
+  Future<void> saveImage(String fileName, Uint8List bytes) async {
+    await _method.invokeMethod<bool>('saveImage', {
+      'fileName': fileName,
+      'bytes': bytes,
+    });
+  }
+
   Stream<TrackPoint> get locationStream {
     _locationStream ??= _events
         .receiveBroadcastStream()

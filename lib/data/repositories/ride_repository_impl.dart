@@ -97,6 +97,10 @@ class RideRepositoryImpl implements RideRepository {
       _channel.shareImage(fileName, bytes);
 
   @override
+  Future<void> saveImage(String fileName, Uint8List bytes) =>
+      _channel.saveImage(fileName, bytes);
+
+  @override
   Stream<TrackPoint> get locationStream => _channel.locationStream;
 
   @override

@@ -3,6 +3,7 @@ package com.example.cycle_track
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,6 +12,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -135,6 +138,20 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         } catch (e: Throwable) {
                             result.error("SHARE_FAILED", e.message ?: "Unable to share image.", null)
+                        }
+                    }
+                    "saveImage" -> {
+                        val fileName = call.argument<String>("fileName") ?: "ride.png"
+                        val bytes = call.argument<ByteArray>("bytes")
+                        if (bytes == null) {
+                            result.error("SAVE_FAILED", "No image bytes provided.", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            saveImageToGallery(fileName, bytes)
+                            result.success(true)
+                        } catch (e: Throwable) {
+                            result.error("SAVE_FAILED", e.message ?: "Unable to save image.", null)
                         }
                     }
                     "getState" -> {
@@ -290,6 +307,32 @@ class MainActivity : FlutterActivity() {
         val file = resolveExportFile(fileName, "ride.gpx")
         file.writeText(content)
         shareExportedFile(file, mimeType, "Export Ride")
+    }
+
+    private fun saveImageToGallery(fileName: String, bytes: ByteArray) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            throw UnsupportedOperationException("Saving to the gallery needs Android 10 or newer.")
+        }
+        val safeName = File(fileName).name.ifBlank { "ride.png" }
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Cycle Track")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val resolver = contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("Could not create gallery entry.")
+        try {
+            resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("Could not open gallery entry.")
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (e: Throwable) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
     }
 
     private fun shareBinaryFile(fileName: String, bytes: ByteArray, mimeType: String) {
