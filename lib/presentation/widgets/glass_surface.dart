@@ -1,6 +1,8 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 
+import 'app_text.dart';
+
 /// iOS 27 Liquid Glass surface powered by `liquid_glass_renderer`.
 ///
 /// Set [interactive] to `true` for buttons, pills, and tappable cards to
@@ -234,17 +236,21 @@ class GlassAmbientBackground extends StatelessWidget {
           Positioned(
             top: -80,
             right: -60,
-            child: _GlowOrb(
-              size: 260,
-              color: CupertinoColors.systemBlue.withValues(alpha: isDark ? 0.24 : 0.20),
+            child: IgnorePointer(
+              child: GlowOrb(
+                size: 260,
+                color: CupertinoColors.systemBlue.withValues(alpha: isDark ? 0.24 : 0.20),
+              ),
             ),
           ),
           Positioned(
             bottom: 60,
             left: -70,
-            child: _GlowOrb(
-              size: 240,
-              color: CupertinoColors.systemTeal.withValues(alpha: isDark ? 0.18 : 0.16),
+            child: IgnorePointer(
+              child: GlowOrb(
+                size: 240,
+                color: CupertinoColors.systemTeal.withValues(alpha: isDark ? 0.18 : 0.16),
+              ),
             ),
           ),
           LiquidGlassLayer(
@@ -258,23 +264,74 @@ class GlassAmbientBackground extends StatelessWidget {
   }
 }
 
-class _GlowOrb extends StatelessWidget {
-  const _GlowOrb({required this.size, required this.color});
+/// A soft radial-gradient circle used as ambient background decoration —
+/// behind [GlassAmbientBackground]'s content and on the [ShareCardWidget]
+/// share card, so both surfaces use the same glow rather than each painting
+/// their own copy.
+class GlowOrb extends StatelessWidget {
+  const GlowOrb({super.key, required this.size, required this.color});
 
   final double size;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [color, color.withValues(alpha: 0.0)],
+        ),
+      ),
+    );
+  }
+}
+
+/// One segment of a pill-shaped picker inside a [GlassSurface] — the
+/// selected segment gets a solid blue background, the rest stay transparent.
+/// Shared by the unit toggle, activity-type picker, and share-card format
+/// picker so there is exactly one implementation of this look.
+class GlassSegment extends StatelessWidget {
+  const GlassSegment({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final labelColor = CupertinoColors.label.resolveFrom(context);
+    final activeBg = CupertinoColors.systemBlue.resolveFrom(context);
+    final contentColor = selected ? CupertinoColors.white : labelColor;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [color, color.withValues(alpha: 0.0)],
-          ),
+          color: selected ? activeBg.withValues(alpha: 0.85) : CupertinoColors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 15, color: contentColor),
+              const SizedBox(width: 6),
+            ],
+            AppText(label, role: AppTextRole.pill, color: contentColor),
+          ],
         ),
       ),
     );

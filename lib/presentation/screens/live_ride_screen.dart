@@ -607,14 +607,14 @@ class _UnitTogglePill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _GlassSegment(
+            GlassSegment(
               label: 'km',
               selected: isMetric,
               onTap: () {
                 if (!isMetric) onToggle();
               },
             ),
-            _GlassSegment(
+            GlassSegment(
               label: 'mi',
               selected: !isMetric,
               onTap: () {
@@ -645,7 +645,7 @@ class _ActivityTypePicker extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: _GlassSegment(
+              child: GlassSegment(
                 label: ActivityType.cycling.label,
                 icon: CupertinoIcons.speedometer,
                 selected: selected == ActivityType.cycling,
@@ -653,7 +653,7 @@ class _ActivityTypePicker extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: _GlassSegment(
+              child: GlassSegment(
                 label: ActivityType.runWalk.label,
                 icon: CupertinoIcons.person_alt,
                 selected: selected == ActivityType.runWalk,
@@ -828,49 +828,6 @@ class _FullScreenCockpit extends StatelessWidget {
   }
 }
 
-class _GlassSegment extends StatelessWidget {
-  const _GlassSegment({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final labelColor = CupertinoColors.label.resolveFrom(context);
-    final activeBg = CupertinoColors.systemBlue.resolveFrom(context);
-    final contentColor = selected ? CupertinoColors.white : labelColor;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected ? activeBg.withValues(alpha: 0.85) : CupertinoColors.transparent,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 15, color: contentColor),
-              const SizedBox(width: 6),
-            ],
-            AppText(label, role: AppTextRole.pill, color: contentColor),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class _ErrorBanner extends StatelessWidget {
   const _ErrorBanner({

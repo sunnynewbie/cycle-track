@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../domain/entities/heart_rate_reading.dart';
 import '../../domain/entities/ride.dart';
 import '../../domain/repositories/ride_repository.dart';
@@ -89,6 +91,10 @@ class RideRepositoryImpl implements RideRepository {
     String mimeType = 'application/gpx+xml',
   }) =>
       _channel.shareGpx(fileName, content, mimeType: mimeType);
+
+  @override
+  Future<void> shareImage(String fileName, Uint8List bytes) =>
+      _channel.shareImage(fileName, bytes);
 
   @override
   Stream<TrackPoint> get locationStream => _channel.locationStream;

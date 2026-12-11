@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:cycle_track/domain/entities/heart_rate_reading.dart';
 import 'package:cycle_track/domain/entities/ride.dart';
@@ -82,6 +83,13 @@ class FakeRideRepository implements RideRepository {
     String mimeType = 'application/gpx+xml',
   }) async {
     sharedExports.add((fileName: fileName, content: content, mimeType: mimeType));
+  }
+
+  final List<({String fileName, int byteCount})> sharedImages = [];
+
+  @override
+  Future<void> shareImage(String fileName, Uint8List bytes) async {
+    sharedImages.add((fileName: fileName, byteCount: bytes.length));
   }
 
   @override
