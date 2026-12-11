@@ -2,6 +2,7 @@ package com.example.cycle_track
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -120,6 +121,20 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         } catch (e: Throwable) {
                             result.error("SHARE_FAILED", e.message ?: "Unable to share file.", null)
+                        }
+                    }
+                    "shareImage" -> {
+                        val fileName = call.argument<String>("fileName") ?: "ride.png"
+                        val bytes = call.argument<ByteArray>("bytes")
+                        if (bytes == null) {
+                            result.error("SHARE_FAILED", "No image bytes provided.", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            shareBinaryFile(fileName, bytes, "image/png")
+                            result.success(true)
+                        } catch (e: Throwable) {
+                            result.error("SHARE_FAILED", e.message ?: "Unable to share image.", null)
                         }
                     }
                     "getState" -> {
@@ -272,20 +287,39 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun shareTextFile(fileName: String, content: String, mimeType: String) {
+        val file = resolveExportFile(fileName, "ride.gpx")
+        file.writeText(content)
+        shareExportedFile(file, mimeType, "Export Ride")
+    }
+
+    private fun shareBinaryFile(fileName: String, bytes: ByteArray, mimeType: String) {
+        val file = resolveExportFile(fileName, "ride.png")
+        file.writeBytes(bytes)
+        shareExportedFile(file, mimeType, "Share Ride")
+    }
+
+    private fun resolveExportFile(fileName: String, fallbackName: String): File {
         val dir = File(cacheDir, "exports").apply { mkdirs() }
-        val safeName = File(fileName).name.ifBlank { "ride.gpx" }
+        val safeName = File(fileName).name.ifBlank { fallbackName }
         val file = File(dir, safeName)
         if (!file.canonicalPath.startsWith(dir.canonicalPath + File.separator)) {
             throw SecurityException("Invalid export file name.")
         }
-        file.writeText(content)
+        return file
+    }
+
+    private fun shareExportedFile(file: File, mimeType: String, chooserTitle: String) {
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
+            // ClipData is what actually carries the read grant through
+            // createChooser to the system share sheet (for its preview) and
+            // on to the chosen app; EXTRA_STREAM alone isn't granted.
+            clipData = ClipData.newRawUri(file.name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(shareIntent, "Export Ride"))
+        startActivity(Intent.createChooser(shareIntent, chooserTitle))
     }
 
     private fun openSettingsWithFallback(action: String): Boolean {

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../entities/heart_rate_reading.dart';
 import '../entities/ride.dart';
 
@@ -33,6 +35,7 @@ abstract class RideRepository {
     String content, {
     String mimeType = 'application/gpx+xml',
   });
+  Future<void> shareImage(String fileName, Uint8List bytes);
   Stream<TrackPoint> get locationStream;
 
   Future<bool> getIsMetric();

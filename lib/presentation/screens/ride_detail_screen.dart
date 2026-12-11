@@ -15,6 +15,7 @@ import '../widgets/effort_timeline.dart';
 import '../widgets/glass_list_row.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/route_canvas.dart';
+import 'share_preview_screen.dart';
 
 class RideDetailScreen extends StatefulWidget {
   const RideDetailScreen({super.key, required this.ride});
@@ -75,6 +76,10 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
             onPressed: () => Navigator.of(ctx).pop('tcx'),
             child: const Text('TCX (route + lap stats)'),
           ),
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.of(ctx).pop('share_card'),
+            child: const Text('Share Card (social media)'),
+          ),
         ],
         cancelButton: CupertinoActionSheetAction(
           isDefaultAction: true,
@@ -84,6 +89,19 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
       ),
     );
     if (format == null || !mounted) return;
+    if (format == 'share_card') {
+      final isMetric = context.read<RideBloc>().state.isMetric;
+      await Navigator.of(context).push<void>(
+        GlassPageRoute(
+          builder: (_) => SharePreviewScreen(
+            ride: widget.ride,
+            points: _points,
+            isMetric: isMetric,
+          ),
+        ),
+      );
+      return;
+    }
     await _export(format);
   }
 

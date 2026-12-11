@@ -23,7 +23,7 @@ class RouteCanvas extends StatelessWidget {
     final mutedText = CupertinoColors.secondaryLabel.resolveFrom(context);
     final startColor = CupertinoColors.systemBlue.resolveFrom(context);
     final endColor = CupertinoColors.systemPink.resolveFrom(context);
-    final revisitGrid = _RevisitGrid(points);
+    final revisitGrid = RouteRevisitGrid(points);
     final semanticLabel = points.length < 2
         ? emptyLabel
         : 'GPS route map with ${points.length} recorded points'
@@ -53,7 +53,7 @@ class RouteCanvas extends StatelessWidget {
                   ),
                 )
               : CustomPaint(
-                  painter: _RoutePainter(
+                  painter: RoutePainter(
                     points: points,
                     startColor: startColor,
                     endColor: endColor,
@@ -71,8 +71,8 @@ class RouteCanvas extends StatelessWidget {
 /// fixes per cell, so a repeated lap or an out-and-back can be told apart
 /// from a single pass over the same ground — a flat single-color line can't
 /// show that on its own.
-class _RevisitGrid {
-  _RevisitGrid(List<TrackPoint> points) {
+class RouteRevisitGrid {
+  RouteRevisitGrid(List<TrackPoint> points) {
     if (points.length < 2) return;
     var minLat = points.first.lat;
     var maxLat = points.first.lat;
@@ -111,8 +111,8 @@ class _RevisitGrid {
   bool get hasAnyRevisit => _counts.values.any((c) => c > 1);
 }
 
-class _RoutePainter extends CustomPainter {
-  _RoutePainter({
+class RoutePainter extends CustomPainter {
+  RoutePainter({
     required this.points,
     required this.startColor,
     required this.endColor,
@@ -122,7 +122,7 @@ class _RoutePainter extends CustomPainter {
   final List<TrackPoint> points;
   final Color startColor;
   final Color endColor;
-  final _RevisitGrid revisitGrid;
+  final RouteRevisitGrid revisitGrid;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -206,7 +206,7 @@ class _RoutePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RoutePainter oldDelegate) {
+  bool shouldRepaint(covariant RoutePainter oldDelegate) {
     return oldDelegate.points != points ||
         oldDelegate.startColor != startColor ||
         oldDelegate.endColor != endColor;

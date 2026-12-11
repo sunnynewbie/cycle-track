@@ -89,6 +89,40 @@ Future<void> _tapGlassRow(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
+/// Invokes the share-preview screen's "Share" button by calling its
+/// [CupertinoButton.onPressed] directly rather than a simulated tap.
+///
+/// The button sits inside an interactive [GlassSurface]'s `LiquidStretch`
+/// press-animation wrapper from the (early-dev) `liquid_glass_renderer`
+/// package. Under the FakeGlass fallback this test environment uses (no
+/// Impeller), that wrapper's hit-test geometry doesn't line up with its
+/// paint position, so a real `tester.tap` on it reliably hits a different
+/// part of the tree. Calling the callback directly still exercises the
+/// real `_onSharePressed` code path (PNG capture + repository call); only
+/// the simulated finger-press mechanics, which are Flutter's own tested
+/// code, are skipped.
+///
+/// `RenderRepaintBoundary.toImage()` inside that handler is genuinely
+/// asynchronous (it waits on the engine's rasterizer), which Flutter's
+/// fake test clock never drains on its own — the call must run, and be
+/// waited on, inside [WidgetTester.runAsync].
+Future<void> _pressShareButton(
+  WidgetTester tester,
+  FakeRideRepository repo,
+  int expectedShareCount,
+) async {
+  final button = tester.widget<CupertinoButton>(
+    find.widgetWithText(CupertinoButton, 'Share'),
+  );
+  await tester.runAsync(() async {
+    button.onPressed!();
+    while (repo.sharedImages.length < expectedShareCount) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+  });
+  await tester.pumpAndSettle();
+}
+
 void main() {
   // A short, known-good pair of GPS fixes: ~111m apart, well inside both
   // cycling's and run/walk's speed-filter ranges, so either activity mode
@@ -250,6 +284,44 @@ void main() {
       expect(repo.sharedExports, hasLength(1));
       expect(repo.sharedExports.single.fileName, contains('ride'));
       expect(repo.sharedExports.single.fileName, endsWith('.gpx'));
+
+      await repo.dispose();
+    },
+  );
+
+  testWidgets(
+    'Rider shares a saved ride as a social-media card, in either format',
+    (tester) async {
+      final repo = FakeRideRepository();
+      await _pumpApp(tester, repo);
+
+      await recordAndSaveARide(tester, repo);
+
+      await _tap(tester, 'History');
+      await _tapFinder(tester, find.textContaining('km  •').first);
+
+      await _tapFinder(tester, find.byIcon(CupertinoIcons.share).first);
+      await _tap(tester, 'Share Card (social media)');
+      // The page-route transition's AbsorbPointer can still be mid-fade right
+      // after pumpAndSettle returns; give it a moment to fully finish before
+      // interacting with the pushed screen.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      // Lands on the preview screen with the square format selected by default.
+      expect(find.text('Share Card'), findsOneWidget);
+      expect(repo.sharedImages, isEmpty);
+
+      await _pressShareButton(tester, repo, 1);
+      expect(repo.sharedImages, hasLength(1));
+      expect(repo.sharedImages.single.fileName, endsWith('_square.png'));
+      expect(repo.sharedImages.single.byteCount, greaterThan(0));
+
+      // Switching to the Story format and sharing again produces a second file.
+      await _tap(tester, 'Story');
+      await _pressShareButton(tester, repo, 2);
+      expect(repo.sharedImages, hasLength(2));
+      expect(repo.sharedImages.last.fileName, endsWith('_story.png'));
 
       await repo.dispose();
     },
