@@ -27,6 +27,9 @@ abstract class RideRepository {
   Future<void> openAppSettings();
   Future<void> startTracking();
   Future<void> pauseTracking();
+  /// Pauses the ride clock while keeping GPS running, so the app can detect
+  /// the rider moving again and resume by itself.
+  Future<void> autoPauseTracking();
   Future<void> resumeTracking();
   Future<void> stopTracking();
   Future<void> updateLiveNotification(String summary);
@@ -46,6 +49,11 @@ abstract class RideRepository {
   /// 75kg (a rough population average) until the rider sets their own.
   Future<double> getRiderWeightKg();
   Future<void> setRiderWeightKg(double weightKg);
+
+  /// Whether the ride pauses by itself when the rider stops and resumes when
+  /// they move again. On by default.
+  Future<bool> getAutoPauseEnabled();
+  Future<void> setAutoPauseEnabled(bool enabled);
 
   Future<int> saveRide(Ride ride, List<TrackPoint> points);
   Future<List<Ride>> listRides();

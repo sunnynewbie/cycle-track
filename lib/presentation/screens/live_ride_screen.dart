@@ -24,11 +24,13 @@ class LiveRideScreen extends StatelessWidget {
     final navGlassColor = AppColors.navGlass(context);
 
     return BlocListener<RideBloc, RideState>(
-      listenWhen: (prev, curr) => prev.status != curr.status,
+      listenWhen: (prev, curr) =>
+          prev.status != curr.status || prev.isAutoPaused != curr.isAutoPaused,
       listener: (context, state) {
         final message = switch (state.status) {
           RideStatus.recording => 'Ride recording started',
-          RideStatus.paused => 'Ride paused',
+          RideStatus.paused =>
+            state.isAutoPaused ? 'Ride auto-paused' : 'Ride paused',
           RideStatus.idle => state.lastSavedRide != null ? 'Ride saved' : 'Ride ended',
         };
         SemanticsService.sendAnnouncement(
@@ -132,6 +134,7 @@ class LiveRideScreen extends StatelessWidget {
                         double? accuracy,
                         bool isMetric,
                         bool isWeakSignal,
+                        bool isAutoPaused,
                       })
                     >(
                       selector: (state) => (
@@ -140,6 +143,7 @@ class LiveRideScreen extends StatelessWidget {
                         accuracy: state.lastAccuracyMeters,
                         isMetric: state.isMetric,
                         isWeakSignal: state.isWeakSignal,
+                        isAutoPaused: state.isAutoPaused,
                       ),
                       builder: (context, data) => _SpeedHeroCard(
                         status: data.status,
@@ -147,6 +151,7 @@ class LiveRideScreen extends StatelessWidget {
                         accuracyMeters: data.accuracy,
                         isMetric: data.isMetric,
                         isWeakSignal: data.isWeakSignal,
+                        isAutoPaused: data.isAutoPaused,
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -380,6 +385,7 @@ class _SpeedHeroCard extends StatelessWidget {
     required this.accuracyMeters,
     required this.isMetric,
     this.isWeakSignal = false,
+    this.isAutoPaused = false,
   });
 
   final RideStatus status;
@@ -387,6 +393,7 @@ class _SpeedHeroCard extends StatelessWidget {
   final double? accuracyMeters;
   final bool isMetric;
   final bool isWeakSignal;
+  final bool isAutoPaused;
 
   @override
   Widget build(BuildContext context) {
@@ -396,7 +403,10 @@ class _SpeedHeroCard extends StatelessWidget {
     final (statusLabel, statusColor) = switch (status) {
       RideStatus.idle => ('Ready', CupertinoColors.systemGrey),
       RideStatus.recording => ('Recording', CupertinoColors.systemGreen),
-      RideStatus.paused => ('Paused', CupertinoColors.systemOrange),
+      RideStatus.paused => (
+          isAutoPaused ? 'Auto-paused' : 'Paused',
+          CupertinoColors.systemOrange,
+        ),
     };
 
     final speedStr = RideUnits.speedValue(speedMps, isMetric: isMetric);
@@ -731,6 +741,7 @@ class _FullScreenCockpit extends StatelessWidget {
                     double? accuracy,
                     bool isMetric,
                     bool isWeakSignal,
+                    bool isAutoPaused,
                   })
                 >(
                   selector: (state) => (
@@ -739,6 +750,7 @@ class _FullScreenCockpit extends StatelessWidget {
                     accuracy: state.lastAccuracyMeters,
                     isMetric: state.isMetric,
                     isWeakSignal: state.isWeakSignal,
+                    isAutoPaused: state.isAutoPaused,
                   ),
                   builder: (context, data) => _SpeedHeroCard(
                     status: data.status,
@@ -746,6 +758,7 @@ class _FullScreenCockpit extends StatelessWidget {
                     accuracyMeters: data.accuracy,
                     isMetric: data.isMetric,
                     isWeakSignal: data.isWeakSignal,
+                    isAutoPaused: data.isAutoPaused,
                   ),
                 ),
                 const SizedBox(height: 12),
