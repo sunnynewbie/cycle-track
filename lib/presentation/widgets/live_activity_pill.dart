@@ -17,13 +17,20 @@ class LiveActivityPill extends StatelessWidget {
     return BlocSelector<
       RideBloc,
       RideState,
-      ({RideStatus status, Duration duration, double speedMps, bool isMetric})
+      ({
+        RideStatus status,
+        Duration duration,
+        double speedMps,
+        bool isMetric,
+        bool isAutoPaused,
+      })
     >(
       selector: (state) => (
         status: state.status,
         duration: state.elapsedDuration,
         speedMps: state.currentSpeedMps,
         isMetric: state.isMetric,
+        isAutoPaused: state.isAutoPaused,
       ),
       builder: (context, data) {
         if (data.status == RideStatus.idle) {
@@ -37,7 +44,9 @@ class LiveActivityPill extends StatelessWidget {
         final dur = RideUnits.formatDuration(data.duration);
         final spd = RideUnits.speedValue(data.speedMps, isMetric: data.isMetric);
         final spdUnit = RideUnits.speedUnit(isMetric: data.isMetric);
-        final statusText = isPaused ? 'Paused' : 'Live Ride';
+        final statusText = isPaused
+            ? (data.isAutoPaused ? 'Auto-paused' : 'Paused')
+            : 'Live Ride';
 
         return Semantics(
           button: true,

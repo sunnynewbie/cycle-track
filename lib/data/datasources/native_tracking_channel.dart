@@ -87,6 +87,15 @@ class NativeTrackingChannel {
     }
   }
 
+  /// Stops the clock but keeps GPS running, so movement can resume the ride.
+  Future<void> autoPauseTracking() async {
+    try {
+      await _method.invokeMethod<bool>('autoPauseTracking');
+    } catch (_) {
+      // Non-fatal if service already stopped.
+    }
+  }
+
   Future<void> resumeTracking() async {
     try {
       await _method.invokeMethod<bool>('resumeTracking');

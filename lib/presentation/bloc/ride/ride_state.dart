@@ -32,6 +32,8 @@ class RideState extends Equatable {
     this.maxHeartRateBpm,
     this.isSensorConnected = false,
     this.activityType = ActivityType.cycling,
+    this.autoPauseEnabled = true,
+    this.isAutoPaused = false,
   });
 
   final RideStatus status;
@@ -72,6 +74,13 @@ class RideState extends Equatable {
   /// a ride starts, the speed thresholds and calorie model it selects are
   /// locked in for that session.
   final ActivityType activityType;
+
+  /// Rider's setting: pause by itself when stopped, resume when moving.
+  final bool autoPauseEnabled;
+
+  /// True while [status] is paused because the rider stopped (not because
+  /// they tapped Pause). GPS keeps running so movement can resume the ride.
+  final bool isAutoPaused;
 
   double get avgSpeedMps {
     final secs = elapsedDuration.inMilliseconds / 1000.0;
@@ -115,6 +124,8 @@ class RideState extends Equatable {
     int? maxHeartRateBpm,
     bool? isSensorConnected,
     ActivityType? activityType,
+    bool? autoPauseEnabled,
+    bool? isAutoPaused,
   }) {
     return RideState(
       status: status ?? this.status,
@@ -144,6 +155,8 @@ class RideState extends Equatable {
       maxHeartRateBpm: maxHeartRateBpm ?? this.maxHeartRateBpm,
       isSensorConnected: isSensorConnected ?? this.isSensorConnected,
       activityType: activityType ?? this.activityType,
+      autoPauseEnabled: autoPauseEnabled ?? this.autoPauseEnabled,
+      isAutoPaused: isAutoPaused ?? this.isAutoPaused,
     );
   }
 
@@ -172,5 +185,7 @@ class RideState extends Equatable {
         maxHeartRateBpm,
         isSensorConnected,
         activityType,
+        autoPauseEnabled,
+        isAutoPaused,
       ];
 }

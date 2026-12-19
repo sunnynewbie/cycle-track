@@ -15,6 +15,11 @@ class FakeRideRepository implements RideRepository {
   int _nextId = 1;
   bool storedIsMetric = true;
   double storedWeightKg = 75.0;
+  bool storedAutoPause = true;
+
+  /// Native tracking calls in order ('start', 'pause', 'autoPause', 'resume',
+  /// 'stop'), so tests can check what the bloc asked the service to do.
+  final List<String> trackingCalls = [];
 
   /// When true, [ensureLocationReady] throws as if location permission was
   /// denied — lets a test exercise the error-banner/"Open Settings" path.
@@ -60,16 +65,19 @@ class FakeRideRepository implements RideRepository {
   }
 
   @override
-  Future<void> startTracking() async {}
+  Future<void> startTracking() async => trackingCalls.add('start');
 
   @override
-  Future<void> pauseTracking() async {}
+  Future<void> pauseTracking() async => trackingCalls.add('pause');
 
   @override
-  Future<void> resumeTracking() async {}
+  Future<void> autoPauseTracking() async => trackingCalls.add('autoPause');
 
   @override
-  Future<void> stopTracking() async {}
+  Future<void> resumeTracking() async => trackingCalls.add('resume');
+
+  @override
+  Future<void> stopTracking() async => trackingCalls.add('stop');
 
   @override
   Future<void> updateLiveNotification(String summary) async {}
@@ -117,6 +125,14 @@ class FakeRideRepository implements RideRepository {
   @override
   Future<void> setRiderWeightKg(double weightKg) async {
     storedWeightKg = weightKg;
+  }
+
+  @override
+  Future<bool> getAutoPauseEnabled() async => storedAutoPause;
+
+  @override
+  Future<void> setAutoPauseEnabled(bool enabled) async {
+    storedAutoPause = enabled;
   }
 
   @override

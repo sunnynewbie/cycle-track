@@ -35,6 +35,7 @@ class RideTrackingService : Service(), LocationListener {
         const val ACTION_START = "com.example.cycle_track.ACTION_START"
         const val ACTION_PAUSE = "com.example.cycle_track.ACTION_PAUSE"
         const val ACTION_RESUME = "com.example.cycle_track.ACTION_RESUME"
+        const val ACTION_AUTO_PAUSE = "com.example.cycle_track.ACTION_AUTO_PAUSE"
         const val ACTION_STOP = "com.example.cycle_track.ACTION_STOP"
         const val ACTION_UPDATE_NOTIFICATION = "com.example.cycle_track.ACTION_UPDATE_NOTIFICATION"
         const val EXTRA_SUMMARY_TEXT = "summaryText"
@@ -49,6 +50,15 @@ class RideTrackingService : Service(), LocationListener {
 
         @Volatile
         var isPaused: Boolean = false
+            private set
+
+        /**
+         * True while paused because the rider stopped moving (auto-pause).
+         * Unlike a manual pause, GPS keeps running so the app can see the
+         * rider set off again and resume by itself.
+         */
+        @Volatile
+        var isAutoPaused: Boolean = false
             private set
 
         @Volatile
@@ -70,7 +80,7 @@ class RideTrackingService : Service(), LocationListener {
     private var fusedClient: FusedLocationProviderClient? = null
     private val fusedCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
-            if (!isRunning || isPaused) return
+            if (!shouldForwardLocations()) return
             val location = result.lastLocation ?: return
             onLocationUpdate?.invoke(locationToPayload(location))
         }
@@ -92,6 +102,7 @@ class RideTrackingService : Service(), LocationListener {
             ACTION_START -> {
                 isRunning = true
                 isPaused = false
+                isAutoPaused = false
                 val now = System.currentTimeMillis()
                 accumulatedActiveMs = 0L
                 segmentStartMs = now
@@ -103,18 +114,34 @@ class RideTrackingService : Service(), LocationListener {
                 startLocationUpdates()
             }
             ACTION_PAUSE -> {
-                if (isRunning && !isPaused) {
+                if (isRunning && (!isPaused || isAutoPaused)) {
+                    // From auto-pause the clock is already stopped; a manual
+                    // pause then only has to switch GPS off.
+                    if (!isPaused) {
+                        accumulatedActiveMs += System.currentTimeMillis() - segmentStartMs
+                    }
                     isPaused = true
-                    accumulatedActiveMs += System.currentTimeMillis() - segmentStartMs
+                    isAutoPaused = false
                     stopLocationUpdates()
                     releaseWakeLock()
                     lastSummaryText = "Ride paused"
                     updateNotification(lastSummaryText)
                 }
             }
+            ACTION_AUTO_PAUSE -> {
+                if (isRunning && !isPaused) {
+                    isPaused = true
+                    isAutoPaused = true
+                    accumulatedActiveMs += System.currentTimeMillis() - segmentStartMs
+                    // GPS and the wake lock stay on so movement can resume the ride.
+                    lastSummaryText = "Auto-paused — start moving to resume"
+                    updateNotification(lastSummaryText)
+                }
+            }
             ACTION_RESUME -> {
                 if (isRunning && isPaused) {
                     isPaused = false
+                    isAutoPaused = false
                     val now = System.currentTimeMillis()
                     segmentStartMs = now
                     chronometerBaseMs = now - accumulatedActiveMs
@@ -145,13 +172,17 @@ class RideTrackingService : Service(), LocationListener {
         releaseWakeLock()
         isRunning = false
         isPaused = false
+        isAutoPaused = false
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Locations flow while recording and while auto-paused, never when manually paused. */
+    private fun shouldForwardLocations(): Boolean = isRunning && (!isPaused || isAutoPaused)
+
     override fun onLocationChanged(location: Location) {
-        if (!isRunning || isPaused) return
+        if (!shouldForwardLocations()) return
         onLocationUpdate?.invoke(locationToPayload(location))
     }
 
@@ -180,7 +211,7 @@ class RideTrackingService : Service(), LocationListener {
     // has no equivalent callback, so on that path a mid-ride GPS toggle-off simply
     // stops producing fixes until the ride is stopped/restarted.
     override fun onProviderDisabled(provider: String) {
-        if (!isRunning || isPaused) return
+        if (!shouldForwardLocations()) return
         if (provider == LocationManager.GPS_PROVIDER) {
             stopLocationUpdates()
             startLocationUpdates()
@@ -191,7 +222,7 @@ class RideTrackingService : Service(), LocationListener {
     }
 
     override fun onProviderEnabled(provider: String) {
-        if (!isRunning || isPaused) return
+        if (!shouldForwardLocations()) return
         if (provider == LocationManager.GPS_PROVIDER) {
             stopLocationUpdates()
             startLocationUpdates()
@@ -280,8 +311,11 @@ class RideTrackingService : Service(), LocationListener {
 
         val client = fusedClient
         if (useFusedLocation && client != null) {
+            // No minimum distance: fixes must keep arriving while the rider
+            // stands still, or auto-pause has no proof they stopped. The bloc
+            // already filters out stationary GPS jitter.
             val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
-                .setMinUpdateDistanceMeters(3.0f)
+                .setMinUpdateDistanceMeters(0f)
                 .build()
             try {
                 client.requestLocationUpdates(request, fusedCallback, Looper.getMainLooper())
@@ -304,7 +338,7 @@ class RideTrackingService : Service(), LocationListener {
             locationManager.requestLocationUpdates(
                 provider,
                 1000L,
-                3.0f,
+                0f,
                 this,
                 Looper.getMainLooper(),
             )
@@ -337,6 +371,7 @@ class RideTrackingService : Service(), LocationListener {
         releaseWakeLock()
         isRunning = false
         isPaused = false
+        isAutoPaused = false
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -385,7 +420,13 @@ class RideTrackingService : Service(), LocationListener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(if (isPaused) "Cycle Track • Paused" else "Cycle Track • Live")
+            .setContentTitle(
+                when {
+                    isAutoPaused -> "Cycle Track • Auto-paused"
+                    isPaused -> "Cycle Track • Paused"
+                    else -> "Cycle Track • Live"
+                },
+            )
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)

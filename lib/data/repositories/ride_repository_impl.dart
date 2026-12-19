@@ -19,6 +19,7 @@ class RideRepositoryImpl implements RideRepository {
   static const _isMetricKey = 'is_metric';
   static const _riderWeightKgKey = 'rider_weight_kg';
   static const _defaultRiderWeightKg = 75.0;
+  static const _autoPauseKey = 'auto_pause';
 
   final NativeTrackingChannel _channel;
   final RideDatabase _database;
@@ -73,6 +74,9 @@ class RideRepositoryImpl implements RideRepository {
 
   @override
   Future<void> pauseTracking() => _channel.pauseTracking();
+
+  @override
+  Future<void> autoPauseTracking() => _channel.autoPauseTracking();
 
   @override
   Future<void> resumeTracking() => _channel.resumeTracking();
@@ -138,6 +142,26 @@ class RideRepositoryImpl implements RideRepository {
   Future<void> setRiderWeightKg(double weightKg) async {
     try {
       await _database.setSetting(_riderWeightKgKey, weightKg.toString());
+    } catch (_) {
+      // Fallback: keep in-memory preference if DB write fails.
+    }
+  }
+
+  @override
+  Future<bool> getAutoPauseEnabled() async {
+    try {
+      final raw = await _database.getSetting(_autoPauseKey);
+      if (raw == null) return true;
+      return raw == 'true';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  @override
+  Future<void> setAutoPauseEnabled(bool enabled) async {
+    try {
+      await _database.setSetting(_autoPauseKey, enabled.toString());
     } catch (_) {
       // Fallback: keep in-memory preference if DB write fails.
     }
