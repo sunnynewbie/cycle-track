@@ -25,6 +25,17 @@ class FakeRideRepository implements RideRepository {
   /// denied — lets a test exercise the error-banner/"Open Settings" path.
   bool simulateLocationDenied = false;
 
+  /// When true, notification permission is off and the request is refused,
+  /// as when a rider denied it on Android 13+.
+  bool simulateNotificationsDenied = false;
+  int notificationPermissionRequests = 0;
+
+  LiveUpdatesStatus liveUpdatesStatus = LiveUpdatesStatus.allowed;
+  bool openedLiveUpdatesSettings = false;
+
+  /// Every live-notification update, newest last.
+  final List<({String summary, String? chipText})> notificationUpdates = [];
+
   @override
   Future<bool> ensureLocationReady() async {
     if (simulateLocationDenied) {
@@ -43,10 +54,13 @@ class FakeRideRepository implements RideRepository {
   Future<bool> requestLocationPermission() async => !simulateLocationDenied;
 
   @override
-  Future<bool> checkNotificationPermission() async => true;
+  Future<bool> checkNotificationPermission() async => !simulateNotificationsDenied;
 
   @override
-  Future<bool> requestNotificationPermission() async => true;
+  Future<bool> requestNotificationPermission() async {
+    notificationPermissionRequests++;
+    return !simulateNotificationsDenied;
+  }
 
   @override
   Future<bool> isGpsEnabled() async => true;
@@ -80,7 +94,17 @@ class FakeRideRepository implements RideRepository {
   Future<void> stopTracking() async => trackingCalls.add('stop');
 
   @override
-  Future<void> updateLiveNotification(String summary) async {}
+  Future<void> updateLiveNotification(String summary, {String? chipText}) async {
+    notificationUpdates.add((summary: summary, chipText: chipText));
+  }
+
+  @override
+  Future<LiveUpdatesStatus> getLiveUpdatesStatus() async => liveUpdatesStatus;
+
+  @override
+  Future<void> openLiveUpdatesSettings() async {
+    openedLiveUpdatesSettings = true;
+  }
 
   final List<({String fileName, String content, String mimeType})> sharedExports = [];
 

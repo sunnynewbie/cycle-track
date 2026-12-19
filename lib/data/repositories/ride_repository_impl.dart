@@ -85,8 +85,19 @@ class RideRepositoryImpl implements RideRepository {
   Future<void> stopTracking() => _channel.stopTracking();
 
   @override
-  Future<void> updateLiveNotification(String summary) =>
-      _channel.updateNotification(summary);
+  Future<void> updateLiveNotification(String summary, {String? chipText}) =>
+      _channel.updateNotification(summary, chip: chipText);
+
+  @override
+  Future<LiveUpdatesStatus> getLiveUpdatesStatus() async =>
+      switch (await _channel.liveUpdatesStatus()) {
+        'allowed' => LiveUpdatesStatus.allowed,
+        'blocked' => LiveUpdatesStatus.blocked,
+        _ => LiveUpdatesStatus.unsupported,
+      };
+
+  @override
+  Future<void> openLiveUpdatesSettings() => _channel.openLiveUpdatesSettings();
 
   @override
   Future<void> shareGpx(

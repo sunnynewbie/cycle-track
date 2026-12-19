@@ -16,6 +16,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -110,10 +111,12 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
                         val summary = call.argument<String>("summary") ?: ""
+                        val chip = call.argument<String>("chip")
                         try {
                             val intent = Intent(this, RideTrackingService::class.java).apply {
                                 action = RideTrackingService.ACTION_UPDATE_NOTIFICATION
                                 putExtra(RideTrackingService.EXTRA_SUMMARY_TEXT, summary)
+                                putExtra(RideTrackingService.EXTRA_CHIP_TEXT, chip)
                             }
                             startService(intent)
                             result.success(true)
@@ -160,6 +163,8 @@ class MainActivity : FlutterActivity() {
                             result.error("SAVE_FAILED", e.message ?: "Unable to save image.", null)
                         }
                     }
+                    "liveUpdatesStatus" -> result.success(liveUpdatesStatus())
+                    "openLiveUpdatesSettings" -> result.success(openLiveUpdatesSettings())
                     "getState" -> {
                         result.success(
                             mapOf(
@@ -401,6 +406,42 @@ class MainActivity : FlutterActivity() {
             this,
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * "unsupported" before Android 16, where there are no Live Updates;
+     * otherwise "allowed" or "blocked" (the rider can turn them off per app).
+     */
+    private fun liveUpdatesStatus(): String {
+        if (Build.VERSION.SDK_INT < 36) return "unsupported"
+        return try {
+            if (NotificationManagerCompat.from(this).canPostPromotedNotifications()) {
+                "allowed"
+            } else {
+                "blocked"
+            }
+        } catch (_: Throwable) {
+            "unsupported"
+        }
+    }
+
+    private fun openLiveUpdatesSettings(): Boolean {
+        // The Live Updates screen only exists on newer Android 16 builds; fall
+        // back to the app's notification settings, then its details page.
+        val promotion = Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS").apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+        if (tryStartActivity(promotion)) return true
+        val notifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+        if (tryStartActivity(notifications)) return true
+        return tryStartActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null),
+            ),
+        )
     }
 
     private fun isGpsProviderEnabled(): Boolean {

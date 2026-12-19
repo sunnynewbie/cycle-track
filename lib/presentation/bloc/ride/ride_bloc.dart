@@ -76,6 +76,9 @@ class RideBloc extends Bloc<RideEvent, RideState> {
   TrackPoint? _lastAutoPausedFix;
   int _consecutiveMovingFixesWhilePaused = 0;
 
+  static const notificationsOffMessage =
+      'Notifications are off, so ride status won\'t show outside the app.';
+
   static const _staleFixTimeout = Duration(seconds: 5);
   static const _weakSignalThreshold = 3;
 
@@ -140,6 +143,16 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       return;
     }
 
+    // On Android 13+ the ride notification (and its Live Update) is hidden
+    // entirely without this permission. Ask now; the ride records either way.
+    var notificationsOff = false;
+    try {
+      notificationsOff = !await _repository.checkNotificationPermission() &&
+          !await _repository.requestNotificationPermission();
+    } catch (_) {
+      // Unknown: don't nag.
+    }
+
     _resetInternalTracking();
     _startedAtMs = _now().millisecondsSinceEpoch;
     _segmentStartTime = _now();
@@ -170,6 +183,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         isSensorConnected: state.isSensorConnected,
         activityType: state.activityType,
         autoPauseEnabled: state.autoPauseEnabled,
+        errorMessage: notificationsOff ? notificationsOffMessage : null,
       ),
     );
   }
@@ -600,6 +614,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
             isWeakSignal: false,
           ),
         );
+        _maybeUpdateNotification(0.0, state.distanceMeters);
         return;
       }
       // At running/walking speeds, position noise is often comparable to or
@@ -706,16 +721,31 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       ),
     );
 
+    _maybeUpdateNotification(validSpeed, distance);
+  }
+
+  /// Refreshes the ride notification at most every 3s. The chip text (the
+  /// Live Update in the status bar or island) is whole-number speed, short
+  /// enough to fit, such as "18 km/h".
+  void _maybeUpdateNotification(double speedMps, double distanceMeters) {
     final now = _now();
-    if (_lastNotificationUpdate == null ||
-        now.difference(_lastNotificationUpdate!).inSeconds >= 3) {
-      _lastNotificationUpdate = now;
-      final speed = RideUnits.speedValue(validSpeed, isMetric: state.isMetric);
-      final spdUnit = RideUnits.speedUnit(isMetric: state.isMetric);
-      final dist = RideUnits.distanceValue(distance, isMetric: state.isMetric);
-      final distUnit = RideUnits.distanceUnit(isMetric: state.isMetric);
-      unawaited(_repository.updateLiveNotification('$speed $spdUnit • $dist $distUnit'));
+    if (_lastNotificationUpdate != null &&
+        now.difference(_lastNotificationUpdate!).inSeconds < 3) {
+      return;
     }
+    _lastNotificationUpdate = now;
+    final isMetric = state.isMetric;
+    final speed = RideUnits.speedValue(speedMps, isMetric: isMetric);
+    final spdUnit = RideUnits.speedUnit(isMetric: isMetric);
+    final dist = RideUnits.distanceValue(distanceMeters, isMetric: isMetric);
+    final distUnit = RideUnits.distanceUnit(isMetric: isMetric);
+    final chipSpeed = (isMetric ? speedMps * 3.6 : speedMps * 2.23693629).round();
+    unawaited(
+      _repository.updateLiveNotification(
+        '$speed $spdUnit • $dist $distUnit',
+        chipText: '$chipSpeed $spdUnit',
+      ),
+    );
   }
 
   void _onHeartRateReceived(
