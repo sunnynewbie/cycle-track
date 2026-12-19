@@ -99,7 +99,10 @@ class RideTrackingService : Service(), LocationListener {
                 lastSummaryText = "Tracking your ride..."
                 acquireWakeLock()
                 startForegroundWithNotification(lastSummaryText)
-                seedWithLastKnownLocation()
+                // No "last known location" seed: a cached fix can be minutes
+                // old and far from the rider, and the ride would start with a
+                // jump of phantom distance. The first live fix takes a second
+                // or two with fused location.
                 startLocationUpdates()
             }
             ACTION_PAUSE -> {
@@ -221,52 +224,6 @@ class RideTrackingService : Service(), LocationListener {
             // Ignore already-released wake lock.
         } finally {
             wakeLock = null
-        }
-    }
-
-    // Emits a cached fix immediately so the UI isn't blank while waiting for
-    // the first live update — only when it's fresh enough to be trustworthy.
-    private fun seedWithLastKnownLocation() {
-        val fineGranted = ActivityCompat.checkSelfPermission(
-            this,
-            Manifest.permission.ACCESS_FINE_LOCATION,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!fineGranted) return
-
-        val maxAgeMs = 2 * 60 * 1000L
-        val now = System.currentTimeMillis()
-
-        val client = fusedClient
-        if (useFusedLocation && client != null) {
-            try {
-                client.lastLocation.addOnSuccessListener { location ->
-                    if (location != null && now - location.time <= maxAgeMs) {
-                        onLocationUpdate?.invoke(locationToPayload(location))
-                    }
-                }
-            } catch (_: SecurityException) {
-                // Permission revoked between the check above and this call; ignore.
-            }
-            return
-        }
-
-        try {
-            val candidates = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            val freshest = candidates
-                .mapNotNull { provider ->
-                    if (locationManager.isProviderEnabled(provider)) {
-                        locationManager.getLastKnownLocation(provider)
-                    } else {
-                        null
-                    }
-                }
-                .filter { now - it.time <= maxAgeMs }
-                .maxByOrNull { it.time }
-            if (freshest != null) {
-                onLocationUpdate?.invoke(locationToPayload(freshest))
-            }
-        } catch (_: SecurityException) {
-            // Permission revoked between the check above and this call; ignore.
         }
     }
 
