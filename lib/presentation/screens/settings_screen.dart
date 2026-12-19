@@ -23,6 +23,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _locationGranted = false;
   bool _notificationsGranted = false;
   bool _gpsEnabled = false;
+  LiveUpdatesStatus _liveUpdates = LiveUpdatesStatus.unsupported;
   bool _loading = true;
 
   @override
@@ -53,11 +54,13 @@ class _SettingsScreenState extends State<SettingsScreen>
         repo.checkNotificationPermission(),
         repo.isGpsEnabled(),
       ]);
+      final liveUpdates = await repo.getLiveUpdatesStatus();
       if (!mounted) return;
       setState(() {
         _locationGranted = results[0];
         _notificationsGranted = results[1];
         _gpsEnabled = results[2];
+        _liveUpdates = liveUpdates;
         _loading = false;
       });
     } catch (_) {
@@ -91,6 +94,12 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (!granted) {
       await repo.openAppSettings();
     }
+    await _refreshStatuses();
+  }
+
+  Future<void> _handleLiveUpdatesTap() async {
+    HapticFeedback.selectionClick();
+    await context.read<RideRepository>().openLiveUpdatesSettings();
     await _refreshStatuses();
   }
 
@@ -212,6 +221,22 @@ class _SettingsScreenState extends State<SettingsScreen>
                           onTap: _handleNotificationTap,
                           showDivider: true,
                         ),
+                        // Android 16+ only: the ride as a status-bar chip,
+                        // Samsung Now Bar, OnePlus Live Alerts and similar.
+                        if (_liveUpdates != LiveUpdatesStatus.unsupported)
+                          _permissionRow(
+                            context,
+                            icon: CupertinoIcons.capsule_fill,
+                            iconColor: CupertinoColors.systemPink,
+                            title: 'Live Updates',
+                            subtitle: 'Ride speed in the status bar while you ride',
+                            granted: _liveUpdates == LiveUpdatesStatus.allowed,
+                            loading: _loading,
+                            grantedText: 'On',
+                            deniedText: 'Off',
+                            onTap: _handleLiveUpdatesTap,
+                            showDivider: true,
+                          ),
                         _permissionRow(
                           context,
                           icon: CupertinoIcons.antenna_radiowaves_left_right,

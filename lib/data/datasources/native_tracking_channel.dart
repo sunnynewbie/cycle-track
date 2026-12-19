@@ -112,11 +112,31 @@ class NativeTrackingChannel {
     }
   }
 
-  Future<void> updateNotification(String summary) async {
+  Future<void> updateNotification(String summary, {String? chip}) async {
     try {
-      await _method.invokeMethod<bool>('updateNotification', {'summary': summary});
+      await _method.invokeMethod<bool>('updateNotification', {
+        'summary': summary,
+        'chip': chip,
+      });
     } catch (_) {
       // Live notification updates are best-effort and must never interrupt tracking.
+    }
+  }
+
+  /// 'allowed', 'blocked' or 'unsupported' (before Android 16).
+  Future<String> liveUpdatesStatus() async {
+    try {
+      return await _method.invokeMethod<String>('liveUpdatesStatus') ?? 'unsupported';
+    } catch (_) {
+      return 'unsupported';
+    }
+  }
+
+  Future<void> openLiveUpdatesSettings() async {
+    try {
+      await _method.invokeMethod<bool>('openLiveUpdatesSettings');
+    } catch (_) {
+      // Fallback: ignore if platform settings cannot be opened.
     }
   }
 
