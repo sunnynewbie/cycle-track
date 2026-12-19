@@ -86,6 +86,12 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(true)
                     }
+                    "autoPauseTracking" -> {
+                        if (RideTrackingService.isRunning) {
+                            sendServiceAction(RideTrackingService.ACTION_AUTO_PAUSE, foreground = false)
+                        }
+                        result.success(true)
+                    }
                     "resumeTracking" -> {
                         if (RideTrackingService.isRunning) {
                             sendServiceAction(RideTrackingService.ACTION_RESUME, foreground = false)
@@ -159,6 +165,7 @@ class MainActivity : FlutterActivity() {
                             mapOf(
                                 "isRunning" to RideTrackingService.isRunning,
                                 "isPaused" to RideTrackingService.isPaused,
+                                "isAutoPaused" to RideTrackingService.isAutoPaused,
                             ),
                         )
                     }

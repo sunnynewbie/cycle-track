@@ -280,6 +280,24 @@ class _SettingsScreenState extends State<SettingsScreen>
                             showDivider: true,
                           ),
                         ),
+                        BlocSelector<RideBloc, RideState, bool>(
+                          selector: (state) => state.autoPauseEnabled,
+                          builder: (context, autoPause) => GlassListRow(
+                            icon: CupertinoIcons.pause_circle,
+                            iconColor: CupertinoColors.systemOrange,
+                            title: 'Auto-Pause',
+                            subtitle: 'Pause when you stop, resume when you move',
+                            wrapSemantics: false,
+                            trailing: CupertinoSwitch(
+                              value: autoPause,
+                              onChanged: (_) {
+                                HapticFeedback.selectionClick();
+                                context.read<RideBloc>().add(const RideAutoPauseToggled());
+                              },
+                            ),
+                            showDivider: true,
+                          ),
+                        ),
                         BlocSelector<RideBloc, RideState, (double, bool)>(
                           selector: (state) => (state.riderWeightKg, state.isMetric),
                           builder: (context, data) {

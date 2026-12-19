@@ -14,7 +14,10 @@ import 'ride_event.dart';
 import 'ride_state.dart';
 
 class RideBloc extends Bloc<RideEvent, RideState> {
-  RideBloc({required this._repository}) : super(const RideState()) {
+  /// [now] is injectable so tests can move time forward without waiting.
+  RideBloc({required this._repository, DateTime Function()? now})
+      : _now = now ?? DateTime.now,
+        super(const RideState()) {
     on<RideInitialized>(_onInitialized);
     on<RideStarted>(_onStarted);
     on<RideActivityTypeChanged>(_onActivityTypeChanged);
@@ -24,6 +27,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     on<RideDiscarded>(_onDiscarded);
     on<RideUnitsToggled>(_onUnitsToggled);
     on<RideWeightChanged>(_onWeightChanged);
+    on<RideAutoPauseToggled>(_onAutoPauseToggled);
     on<RideFullScreenToggled>(_onFullScreenToggled);
     on<RideErrorCleared>(_onErrorCleared);
     on<RideOpenSettingsRequested>(_onOpenSettingsRequested);
@@ -47,6 +51,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
   }
 
   final RideRepository _repository;
+  final DateTime Function() _now;
 
   int? _startedAtMs;
   Duration _accumulatedDuration = Duration.zero;
@@ -77,12 +82,29 @@ class RideBloc extends Bloc<RideEvent, RideState> {
   int _heartRateSampleSum = 0;
   int _heartRateSampleCount = 0;
 
+  // Auto-pause bookkeeping. While auto-paused, [_lastRawPoint] stays fixed
+  // as the spot the rider stopped at, and fixes are compared against it.
+  DateTime? _lastMovingAt;
+  TrackPoint? _lastAutoPausedFix;
+  int _consecutiveMovingFixesWhilePaused = 0;
+
   static const _staleFixTimeout = Duration(seconds: 5);
   static const _weakSignalThreshold = 3;
 
+  /// How long fresh fixes must show the rider standing still before the ride
+  /// auto-pauses (Strava's phone app uses about the same).
+  static const autoPauseDelay = Duration(seconds: 10);
+
+  /// Moving fixes in a row needed to auto-resume, so a shuffle at the curb
+  /// or a burst of GPS drift doesn't flick the ride back on.
+  static const autoResumeFixesRequired = 2;
+
+  /// Minimum distance from the stop point before movement counts as real.
+  static const _autoResumeMinDistanceM = 10.0;
+
   Duration _currentElapsed() {
     if (state.status == RideStatus.recording && _segmentStartTime != null) {
-      return _accumulatedDuration + DateTime.now().difference(_segmentStartTime!);
+      return _accumulatedDuration + _now().difference(_segmentStartTime!);
     }
     return _accumulatedDuration;
   }
@@ -102,6 +124,12 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       emit(state.copyWith(riderWeightKg: _riderWeightKg));
     } catch (_) {
       // Keep the default rider weight if settings read fails.
+    }
+    try {
+      final autoPause = await _repository.getAutoPauseEnabled();
+      emit(state.copyWith(autoPauseEnabled: autoPause));
+    } catch (_) {
+      // Keep auto-pause on (the default) if settings read fails.
     }
   }
 
@@ -125,8 +153,9 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     }
 
     _resetInternalTracking();
-    _startedAtMs = DateTime.now().millisecondsSinceEpoch;
-    _segmentStartTime = DateTime.now();
+    _startedAtMs = _now().millisecondsSinceEpoch;
+    _segmentStartTime = _now();
+    _lastMovingAt = _now();
 
     await _locationSub?.cancel();
     _locationSub = _repository.locationStream.listen(
@@ -152,6 +181,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         riderWeightKg: state.riderWeightKg,
         isSensorConnected: state.isSensorConnected,
         activityType: state.activityType,
+        autoPauseEnabled: state.autoPauseEnabled,
       ),
     );
   }
@@ -159,7 +189,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
   Future<void> _onPaused(RidePaused event, Emitter<RideState> emit) async {
     if (state.status != RideStatus.recording) return;
     if (_segmentStartTime != null) {
-      _accumulatedDuration += DateTime.now().difference(_segmentStartTime!);
+      _accumulatedDuration += _now().difference(_segmentStartTime!);
       _segmentStartTime = null;
     }
     _stopTicker();
@@ -179,14 +209,144 @@ class RideBloc extends Bloc<RideEvent, RideState> {
 
   Future<void> _onResumed(RideResumed event, Emitter<RideState> emit) async {
     if (state.status != RideStatus.paused) return;
-    _segmentStartTime = DateTime.now();
+    _segmentStartTime = _now();
+    _lastMovingAt = _now();
+    _clearAutoPauseTracking();
+    // Start the route fresh from the next fix: measuring from the point where
+    // the ride paused would count the whole pause as moving time.
+    _lastRawPoint = null;
     try {
       await _repository.resumeTracking();
     } catch (e) {
       emit(state.copyWith(errorMessage: e.toString()));
     }
     _startTicker();
-    emit(state.copyWith(status: RideStatus.recording));
+    emit(state.copyWith(status: RideStatus.recording, isAutoPaused: false));
+  }
+
+  /// Pauses because fresh fixes show the rider has stood still for
+  /// [autoPauseDelay]. GPS keeps running so [_onAutoPausedFix] can resume.
+  void _autoPause(Emitter<RideState> emit) {
+    if (_segmentStartTime != null) {
+      _accumulatedDuration += _now().difference(_segmentStartTime!);
+      _segmentStartTime = null;
+    }
+    _stopTicker();
+    _clearAutoPauseTracking();
+    unawaited(_repository.autoPauseTracking());
+    emit(
+      state.copyWith(
+        status: RideStatus.paused,
+        isAutoPaused: true,
+        currentSpeedMps: 0.0,
+        elapsedDuration: _accumulatedDuration,
+      ),
+    );
+  }
+
+  bool _shouldAutoPause() {
+    if (!state.autoPauseEnabled || state.status != RideStatus.recording) {
+      return false;
+    }
+    final lastFix = _lastAcceptedFixAt;
+    final lastMoving = _lastMovingAt;
+    if (_lastRawPoint == null || lastFix == null || lastMoving == null) {
+      return false;
+    }
+    final now = _now();
+    // Only a fresh fix proves the rider is standing still; with no fixes
+    // (a tunnel, lost signal) the ride keeps running instead.
+    if (now.difference(lastFix) > _staleFixTimeout) return false;
+    return now.difference(lastMoving) >= autoPauseDelay;
+  }
+
+  /// Handles a fix while auto-paused: resumes once enough fixes in a row
+  /// show the rider has really moved away from where they stopped.
+  void _onAutoPausedFix(TrackPoint raw, Emitter<RideState> emit) {
+    if (raw.lat.isNaN ||
+        raw.lon.isNaN ||
+        raw.lat < -90.0 ||
+        raw.lat > 90.0 ||
+        raw.lon < -180.0 ||
+        raw.lon > 180.0 ||
+        raw.accuracy < 0.0 ||
+        raw.accuracy > 25.0) {
+      _consecutiveMovingFixesWhilePaused = 0;
+      return;
+    }
+    final stopPoint = _lastRawPoint;
+    if (stopPoint == null) return;
+
+    final isCycling = state.activityType == ActivityType.cycling;
+    final minSpeed = isCycling ? 1.2 : runWalkMinSpeedMps;
+    final maxSpeed = isCycling ? 35.0 : runWalkMaxSpeedMps;
+
+    final fromStopM = haversineMeters(stopPoint.lat, stopPoint.lon, raw.lat, raw.lon);
+    final prev = _lastAutoPausedFix;
+    var impliedSpeed = 0.0;
+    if (prev != null) {
+      final dtSec = (raw.timestampMs - prev.timestampMs) / 1000.0;
+      if (dtSec > 0) {
+        impliedSpeed = haversineMeters(prev.lat, prev.lon, raw.lat, raw.lon) / dtSec;
+      }
+    }
+    _lastAutoPausedFix = raw;
+
+    final reportedSpeedOk =
+        raw.hasSpeed && raw.speedMps >= minSpeed && raw.speedMps <= maxSpeed;
+    final impliedSpeedOk = impliedSpeed >= minSpeed && impliedSpeed <= maxSpeed;
+    final isMoving = fromStopM >= math.max(_autoResumeMinDistanceM, raw.accuracy) &&
+        (reportedSpeedOk || impliedSpeedOk);
+    _consecutiveMovingFixesWhilePaused =
+        isMoving ? _consecutiveMovingFixesWhilePaused + 1 : 0;
+
+    if (_consecutiveMovingFixesWhilePaused < autoResumeFixesRequired) {
+      emit(state.copyWith(lastAccuracyMeters: raw.accuracy, isWeakSignal: false));
+      return;
+    }
+
+    // Resume. The distance from the stop point is real riding, so it counts,
+    // but the pause itself adds no moving time or calories.
+    final now = _now();
+    _segmentStartTime = now;
+    _lastMovingAt = now;
+    _lastAcceptedFixAt = now;
+    _lastRawPoint = raw;
+    _clearAutoPauseTracking();
+    unawaited(_repository.resumeTracking());
+    _startTicker();
+
+    final smoothed = _gpsFilter.smooth(raw.lat, raw.lon, raw.accuracy, raw.timestampMs);
+    final validSpeed = reportedSpeedOk ? raw.speedMps : 0.0;
+    emit(
+      state.copyWith(
+        status: RideStatus.recording,
+        isAutoPaused: false,
+        points: List.unmodifiable([
+          ...state.points,
+          TrackPoint(
+            lat: smoothed.lat,
+            lon: smoothed.lon,
+            altitude: raw.altitude,
+            speedMps: raw.speedMps,
+            accuracy: raw.accuracy,
+            timestampMs: raw.timestampMs,
+            verticalAccuracy: raw.verticalAccuracy,
+            speedAccuracy: raw.speedAccuracy,
+          ),
+        ]),
+        distanceMeters: state.distanceMeters + fromStopM,
+        currentSpeedMps: validSpeed,
+        maxSpeedMps: math.max(state.maxSpeedMps, validSpeed),
+        lastAccuracyMeters: raw.accuracy,
+        isWeakSignal: false,
+      ),
+    );
+  }
+
+  void _clearAutoPauseTracking() {
+    _lastAutoPausedFix = null;
+    _consecutiveMovingFixesWhilePaused = 0;
   }
 
   Future<void> _onStopped(RideStopped event, Emitter<RideState> emit) async {
@@ -202,7 +362,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       // Continue saving even if native service was already stopped.
     }
 
-    final endedAtMs = DateTime.now().millisecondsSinceEpoch;
+    final endedAtMs = _now().millisecondsSinceEpoch;
     final durationMs = totalDuration.inMilliseconds;
     Ride? savedRide;
     String? saveError;
@@ -259,6 +419,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         errorMessage: saveError,
         isSensorConnected: state.isSensorConnected,
         activityType: state.activityType,
+        autoPauseEnabled: state.autoPauseEnabled,
       ),
     );
   }
@@ -282,6 +443,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         riderWeightKg: state.riderWeightKg,
         isSensorConnected: state.isSensorConnected,
         activityType: state.activityType,
+        autoPauseEnabled: state.autoPauseEnabled,
       ),
     );
   }
@@ -309,6 +471,21 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       await _repository.setRiderWeightKg(event.weightKg);
     } catch (_) {
       // Keep the in-memory weight even if persistence fails.
+    }
+  }
+
+  Future<void> _onAutoPauseToggled(
+    RideAutoPauseToggled event,
+    Emitter<RideState> emit,
+  ) async {
+    final enabled = !state.autoPauseEnabled;
+    emit(state.copyWith(autoPauseEnabled: enabled));
+    // Turning it off mid-stop means the rider wants the clock running again.
+    if (!enabled && state.isAutoPaused) add(const RideResumed());
+    try {
+      await _repository.setAutoPauseEnabled(enabled);
+    } catch (_) {
+      // Keep the in-memory setting even if persistence fails.
     }
   }
 
@@ -350,16 +527,24 @@ class RideBloc extends Bloc<RideEvent, RideState> {
 
   void _onTicked(RideTicked event, Emitter<RideState> emit) {
     if (state.status != RideStatus.recording) return;
+    if (_shouldAutoPause()) {
+      _autoPause(emit);
+      return;
+    }
     var next = state.copyWith(elapsedDuration: _currentElapsed());
     if (state.currentSpeedMps > 0.0 &&
         _lastAcceptedFixAt != null &&
-        DateTime.now().difference(_lastAcceptedFixAt!) > _staleFixTimeout) {
+        _now().difference(_lastAcceptedFixAt!) > _staleFixTimeout) {
       next = next.copyWith(currentSpeedMps: 0.0);
     }
     emit(next);
   }
 
   void _onLocationReceived(RideLocationReceived event, Emitter<RideState> emit) {
+    if (state.status == RideStatus.paused && state.isAutoPaused) {
+      _onAutoPausedFix(event.point, emit);
+      return;
+    }
     if (state.status != RideStatus.recording) return;
     final raw = event.point;
 
@@ -441,13 +626,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
           (raw.speedMps >= minMovementSpeedMps || recentSpeed >= minMovementSpeedMps);
       if (!isMoving) {
         // Stationary GPS drift: clamp speed to 0 and do not append drifted point.
-        _lastAcceptedFixAt = DateTime.now();
-        // Below the movement threshold isn't always stopped: at walking pace
-        // one second covers less than the minimum step. Only a fix whose
-        // reported and implied speed both say "not moving" marks a stop.
-        if (raw.speedMps < minMovementSpeedMps && recentSpeed < minMovementSpeedMps) {
-          _lastStationaryFix = raw;
-        }
+        _lastAcceptedFixAt = _now();
         emit(
           state.copyWith(
             currentSpeedMps: 0.0,
@@ -546,8 +725,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     }
 
     _lastRawPoint = raw;
-    _lastStationaryFix = null;
-    _lastAcceptedFixAt = DateTime.now();
+    _lastAcceptedFixAt = _now();
+    _lastMovingAt = _now();
 
     // Smoothed lat/lon only, for a visually cleaner stored route trace and
     // GPX export — all stats above already used the raw fix.
@@ -578,7 +757,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       ),
     );
 
-    final now = DateTime.now();
+    final now = _now();
     if (_lastNotificationUpdate == null ||
         now.difference(_lastNotificationUpdate!).inSeconds >= 3) {
       _lastNotificationUpdate = now;
@@ -713,6 +892,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     _gpsFilter.reset();
     _heartRateSampleSum = 0;
     _heartRateSampleCount = 0;
+    _lastMovingAt = null;
+    _clearAutoPauseTracking();
   }
 
   @override
