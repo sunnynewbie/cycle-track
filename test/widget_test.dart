@@ -741,9 +741,11 @@ void main() {
       ),
     );
 
-    expect(find.textContaining('high'), findsOneWidget);
-    expect(find.textContaining('moderate'), findsOneWidget);
-    expect(find.textContaining('low'), findsOneWidget);
+    // One breakdown row per zone, each with its threshold.
+    expect(find.textContaining('High  above 130%', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Moderate  70–130%', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Low  below 70%', findRichText: true), findsOneWidget);
+    expect(find.text('% of your typical effort'), findsOneWidget);
   });
 
   testWidgets('CycleTrackApp renders Semantics and scales at 2.0x without overflow', (tester) async {

@@ -61,6 +61,18 @@ class RideBloc extends Bloc<RideEvent, RideState> {
   DateTime? _lastAcceptedFixAt;
   int _consecutiveWeakFixes = 0;
   TrackPoint? _lastRawPoint;
+
+  /// A fix rejected as an impossible jump from [_lastRawPoint]. If the next
+  /// fix agrees with it, the anchor was the bad fix and tracking re-anchors.
+  TrackPoint? _rejectedJumpFix;
+
+  /// The latest standing-still fix since [_lastRawPoint]. While the rider is
+  /// stopped the anchor stays at their last moving fix, so the first fix
+  /// after a stop spans the whole stop: riding time is counted only from
+  /// here, and pulling away is judged by speed since here. (A gap with no
+  /// fixes at all, like a tunnel, still counts in full: the rider was moving
+  /// through it.)
+  TrackPoint? _lastStationaryFix;
   Timer? _ticker;
   StreamSubscription<TrackPoint>? _locationSub;
   StreamSubscription<HeartRateReading>? _heartRateSub;
@@ -584,12 +596,34 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       final minMoveM = math.max(3.0, math.min(8.0, raw.accuracy * 0.4));
 
       if (dtSec > 0 && impliedSpeed > maxMovementSpeedMps) {
+        final rejected = _rejectedJumpFix;
+        if (rejected != null && _agrees(rejected, raw, maxMovementSpeedMps)) {
+          // Two fixes in a row agree with each other but not with the
+          // anchor: the anchor was the bad fix. Restart from the earlier of
+          // the two (no distance for the jump), then handle this fix
+          // normally so the stretch between them still counts.
+          _reanchor(rejected, emit);
+          _onLocationReceived(event, emit);
+          return;
+        }
+        _rejectedJumpFix = raw;
         emit(state.copyWith(lastAccuracyMeters: raw.accuracy, isWeakSignal: false));
         return;
       }
+      _rejectedJumpFix = null;
 
+      // Speed since the rider stopped, not since their last moving fix:
+      // after a long stop the latter is diluted by the stop, and pulling
+      // away would go unnoticed for many seconds on phones that don't
+      // report a real speed.
+      final stopFix = _lastStationaryFix;
+      final sinceStopSec =
+          stopFix == null ? 0.0 : (raw.timestampMs - stopFix.timestampMs) / 1000.0;
+      final recentSpeed = stopFix != null && sinceStopSec > 0
+          ? haversineMeters(stopFix.lat, stopFix.lon, raw.lat, raw.lon) / sinceStopSec
+          : impliedSpeed;
       final isMoving = segmentM >= minMoveM &&
-          (raw.speedMps >= minMovementSpeedMps || impliedSpeed >= minMovementSpeedMps);
+          (raw.speedMps >= minMovementSpeedMps || recentSpeed >= minMovementSpeedMps);
       if (!isMoving) {
         // Stationary GPS drift: clamp speed to 0 and do not append drifted point.
         _lastAcceptedFixAt = _now();
@@ -616,15 +650,32 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       // reading while moving is never precisely zero — means this provider's
       // "hasSpeed" is a non-informative default rather than a real reading;
       // trust the position delta instead of silently dropping the distance.
+      // Time actually spent riding: since the last standing-still fix if
+      // the rider stopped since the anchor, otherwise the whole gap.
+      var ridingSec = stopFix != null && stopFix.timestampMs > prevRaw.timestampMs
+          ? math.max(0.0, sinceStopSec)
+          : dtSec;
+      // No standing-still fixes may arrive during a stop (Android can hold
+      // fixes back until the rider moves). Over a longer gap, moving far
+      // less than speed × gap means most of it was spent stopped: count
+      // only the time needed to cover the distance actually moved. A real
+      // signal gap while riding (a tunnel) still moves about speed × gap.
+      if (ridingSec > 3 &&
+          raw.speedMps >= minMovementSpeedMps &&
+          segmentM < 0.5 * raw.speedMps * ridingSec) {
+        ridingSec = segmentM / raw.speedMps;
+      }
       final useSpeedIntegration = raw.hasSpeed &&
           prevRaw.hasSpeed &&
           speedAccuracyOk &&
-          dtSec > 0 &&
+          ridingSec > 0 &&
           raw.speedMps > 0.0;
-      distance += useSpeedIntegration ? raw.speedMps * dtSec : segmentM;
+      distance += useSpeedIntegration ? raw.speedMps * ridingSec : segmentM;
 
-      if (dtSec > 0) {
-        final speedForEffort = impliedSpeed > 0 ? impliedSpeed : raw.speedMps;
+      if (ridingSec > 0) {
+        final speedForEffort = ridingSec < dtSec
+            ? (raw.speedMps > 0 ? raw.speedMps : math.min(recentSpeed, maxMovementSpeedMps))
+            : (impliedSpeed > 0 ? impliedSpeed : raw.speedMps);
         if (isCycling) {
           final gradePercent = (raw.altitude - prevRaw.altitude) / segmentM * 100.0;
           final powerWatts = estimatedPowerWatts(
@@ -632,12 +683,12 @@ class RideBloc extends Bloc<RideEvent, RideState> {
             gradePercent: gradePercent,
             riderMassKg: _riderWeightKg,
           );
-          calories += caloriesFromWatts(powerWatts, dtSec);
+          calories += caloriesFromWatts(powerWatts, ridingSec);
         } else {
           final met = metFromSpeed(speedForEffort);
-          calories += caloriesFromMet(met, _riderWeightKg, dtSec);
+          calories += caloriesFromMet(met, _riderWeightKg, ridingSec);
         }
-        movingDurationMs += (dtSec * 1000).round();
+        movingDurationMs += (ridingSec * 1000).round();
       }
     }
 
@@ -716,6 +767,45 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       final distUnit = RideUnits.distanceUnit(isMetric: state.isMetric);
       unawaited(_repository.updateLiveNotification('$speed $spdUnit • $dist $distUnit'));
     }
+  }
+
+  /// Whether [b] is a plausible next fix after [a].
+  bool _agrees(TrackPoint a, TrackPoint b, double maxSpeedMps) {
+    final dtSec = (b.timestampMs - a.timestampMs) / 1000.0;
+    if (dtSec <= 0) return false;
+    return haversineMeters(a.lat, a.lon, b.lat, b.lon) / dtSec <= maxSpeedMps;
+  }
+
+  /// Drops the bad anchor and restarts tracking from [raw], adding no
+  /// distance. If the bad anchor was the only point of the route, it is
+  /// replaced so the map doesn't start with a line from a wrong position.
+  void _reanchor(TrackPoint raw, Emitter<RideState> emit) {
+    _rejectedJumpFix = null;
+    _lastRawPoint = raw;
+    _lastStationaryFix = null;
+    _lastAcceptedFixAt = DateTime.now();
+    _lastElevationAnchor = null;
+    _gpsFilter.reset();
+    final smoothed = _gpsFilter.smooth(raw.lat, raw.lon, raw.accuracy, raw.timestampMs);
+    final point = TrackPoint(
+      lat: smoothed.lat,
+      lon: smoothed.lon,
+      altitude: raw.altitude,
+      speedMps: raw.speedMps,
+      accuracy: raw.accuracy,
+      timestampMs: raw.timestampMs,
+      verticalAccuracy: raw.verticalAccuracy,
+      speedAccuracy: raw.speedAccuracy,
+    );
+    emit(
+      state.copyWith(
+        points: List.unmodifiable(
+          state.points.length <= 1 ? [point] : [...state.points, point],
+        ),
+        lastAccuracyMeters: raw.accuracy,
+        isWeakSignal: false,
+      ),
+    );
   }
 
   void _onHeartRateReceived(
@@ -797,6 +887,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     _lastAcceptedFixAt = null;
     _consecutiveWeakFixes = 0;
     _lastRawPoint = null;
+    _rejectedJumpFix = null;
+    _lastStationaryFix = null;
     _gpsFilter.reset();
     _heartRateSampleSum = 0;
     _heartRateSampleCount = 0;
