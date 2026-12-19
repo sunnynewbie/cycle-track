@@ -229,6 +229,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     // Start the route fresh from the next fix: measuring from the point where
     // the ride paused would count the whole pause as moving time.
     _lastRawPoint = null;
+    _lastStationaryFix = null;
+    _rejectedJumpFix = null;
     try {
       await _repository.resumeTracking();
     } catch (e) {
@@ -326,6 +328,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     _lastMovingAt = now;
     _lastAcceptedFixAt = now;
     _lastRawPoint = raw;
+    _lastStationaryFix = null;
+    _rejectedJumpFix = null;
     _clearAutoPauseTracking();
     unawaited(_repository.resumeTracking());
     _startTicker();
@@ -641,6 +645,12 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       if (!isMoving) {
         // Stationary GPS drift: clamp speed to 0 and do not append drifted point.
         _lastAcceptedFixAt = _now();
+        // Below the movement threshold isn't always stopped: at walking pace
+        // one second covers less than the minimum step. Only a fix whose
+        // reported and implied speed both say "not moving" marks a stop.
+        if (raw.speedMps < minMovementSpeedMps && recentSpeed < minMovementSpeedMps) {
+          _lastStationaryFix = raw;
+        }
         emit(
           state.copyWith(
             currentSpeedMps: 0.0,
@@ -740,6 +750,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     }
 
     _lastRawPoint = raw;
+    _lastStationaryFix = null;
     _lastAcceptedFixAt = _now();
     _lastMovingAt = _now();
 
@@ -813,7 +824,7 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     _rejectedJumpFix = null;
     _lastRawPoint = raw;
     _lastStationaryFix = null;
-    _lastAcceptedFixAt = DateTime.now();
+    _lastAcceptedFixAt = _now();
     _lastElevationAnchor = null;
     _gpsFilter.reset();
     final smoothed = _gpsFilter.smooth(raw.lat, raw.lon, raw.accuracy, raw.timestampMs);
