@@ -110,6 +110,30 @@ void main() {
       await h.dispose();
     });
 
+    for (final stopSeconds in [6, 60]) {
+      test('a ${stopSeconds}s stop adds no phantom distance or time', () async {
+        final h = _Harness();
+        await h.start();
+        final stopAt = await h.ride(fromM: 0, seconds: 10);
+        final distanceBefore = h.state.distanceMeters;
+        final movingBefore = h.state.movingDurationMs;
+
+        // 6s stays recording; 60s auto-pauses and then resumes.
+        await h.standStill(atM: stopAt, seconds: stopSeconds);
+        expect(h.state.isAutoPaused, stopSeconds > 10);
+        await h.ride(fromM: stopAt, seconds: 10); // 50 m more
+
+        expect(h.state.status, RideStatus.recording);
+        // Resuming from auto-pause may skip the first metres, never add any.
+        expect(h.state.distanceMeters - distanceBefore, inInclusiveRange(30, 53));
+        expect(
+          h.state.movingDurationMs - movingBefore,
+          lessThanOrEqualTo(11000),
+        );
+        await h.dispose();
+      });
+    }
+
     test('GPS drift at the stop does not resume the ride', () async {
       final h = _Harness();
       await h.start();
