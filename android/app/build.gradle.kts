@@ -54,6 +54,8 @@ kotlin {
 
 dependencies {
     implementation("com.google.android.gms:play-services-location:21.4.0")
+    // 1.17+ is needed for Live Updates (setRequestPromotedOngoing, setShortCriticalText).
+    implementation("androidx.core:core-ktx:1.17.0")
 }
 
 flutter {

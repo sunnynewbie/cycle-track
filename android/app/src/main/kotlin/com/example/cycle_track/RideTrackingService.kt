@@ -39,6 +39,7 @@ class RideTrackingService : Service(), LocationListener {
         const val ACTION_STOP = "com.example.cycle_track.ACTION_STOP"
         const val ACTION_UPDATE_NOTIFICATION = "com.example.cycle_track.ACTION_UPDATE_NOTIFICATION"
         const val EXTRA_SUMMARY_TEXT = "summaryText"
+        const val EXTRA_CHIP_TEXT = "chipText"
 
         private const val CHANNEL_ID = "cycle_track_ride"
         private const val NOTIFICATION_ID = 1001
@@ -72,6 +73,10 @@ class RideTrackingService : Service(), LocationListener {
     private var accumulatedActiveMs: Long = 0L
     private var segmentStartMs: Long = 0L
     private var lastSummaryText: String = "Tracking your ride..."
+
+    // Short text for the Live Update status-bar chip, such as "18 km/h".
+    // Null until the first speed arrives; the chip then shows the timer.
+    private var lastChipText: String? = null
 
     // Fused Location (fuses GPS/Wi-Fi/cell, warms up faster, degrades more
     // gracefully indoors) is used whenever Google Play services is present;
@@ -108,6 +113,7 @@ class RideTrackingService : Service(), LocationListener {
                 segmentStartMs = now
                 chronometerBaseMs = now
                 lastSummaryText = "Tracking your ride..."
+                lastChipText = null
                 acquireWakeLock()
                 startForegroundWithNotification(lastSummaryText)
                 seedWithLastKnownLocation()
@@ -148,6 +154,7 @@ class RideTrackingService : Service(), LocationListener {
                     acquireWakeLock()
                     startLocationUpdates()
                     lastSummaryText = "Tracking your ride..."
+                    lastChipText = null
                     updateNotification(lastSummaryText)
                 }
             }
@@ -156,6 +163,7 @@ class RideTrackingService : Service(), LocationListener {
                     val summary = intent.getStringExtra(EXTRA_SUMMARY_TEXT)
                     if (!summary.isNullOrBlank()) {
                         lastSummaryText = summary
+                        lastChipText = intent.getStringExtra(EXTRA_CHIP_TEXT)
                         updateNotification(summary)
                     }
                 }
@@ -437,19 +445,18 @@ class RideTrackingService : Service(), LocationListener {
             .setShowWhen(!isPaused)
             .setWhen(chronometerBaseMs)
             .setContentIntent(pendingIntent)
-
-        // Promote to Android 16+ Live Updates status-bar chip when supported on device.
-        if (Build.VERSION.SDK_INT >= 36) {
-            try {
-                val method = builder.javaClass.getMethod(
-                    "setRequestPromotedOngoing",
-                    Boolean::class.javaPrimitiveType,
-                )
-                method.invoke(builder, true)
-            } catch (_: Throwable) {
-                // Fallback gracefully on older AndroidX/OS builds.
-            }
-        }
+            // Ask Android 16+ to show this as a Live Update: a status-bar chip
+            // on Pixel, the Now Bar on Samsung, Live Alerts on OnePlus, and so
+            // on. Older versions ignore it and show a normal notification.
+            // Promotion needs a plain style (no custom views or colorizing),
+            // a title, and the POST_PROMOTED_NOTIFICATIONS permission.
+            .setRequestPromotedOngoing(true)
+            .setShortCriticalText(
+                when {
+                    isPaused -> "Paused"
+                    else -> lastChipText
+                },
+            )
 
         return builder.build()
     }

@@ -5,6 +5,10 @@ import '../entities/ride.dart';
 
 enum LocationReadinessIssue { permissionDenied, gpsDisabled }
 
+/// Whether the ride notification can appear as an Android 16+ Live Update
+/// (status-bar chip, Samsung Now Bar, OnePlus Live Alerts and similar).
+enum LiveUpdatesStatus { allowed, blocked, unsupported }
+
 class LocationReadinessException implements Exception {
   const LocationReadinessException(this.issue, this.message);
 
@@ -32,7 +36,11 @@ abstract class RideRepository {
   Future<void> autoPauseTracking();
   Future<void> resumeTracking();
   Future<void> stopTracking();
-  Future<void> updateLiveNotification(String summary);
+  /// [chipText] is the short text for the Live Update chip, such as
+  /// "18 km/h"; null shows the ride timer there instead.
+  Future<void> updateLiveNotification(String summary, {String? chipText});
+  Future<LiveUpdatesStatus> getLiveUpdatesStatus();
+  Future<void> openLiveUpdatesSettings();
   Future<void> shareGpx(
     String fileName,
     String content, {
