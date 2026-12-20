@@ -13,11 +13,15 @@ class RouteCanvas extends StatelessWidget {
     required this.points,
     this.height = 170,
     this.emptyLabel = 'Route trace will appear once GPS moves',
+    this.marker,
   });
 
   final List<TrackPoint> points;
   final double height;
   final String emptyLabel;
+
+  /// A moment of the ride to point out on the map.
+  final TrackPoint? marker;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +62,9 @@ class RouteCanvas extends StatelessWidget {
                     startColor: startColor,
                     endColor: endColor,
                     revisitGrid: revisitGrid,
+                    marker: marker,
+                    markerColor: AppColors.label(context),
+                    markerRing: AppColors.surface(context),
                   ),
                   child: const SizedBox.expand(),
                 ),
@@ -118,6 +125,9 @@ class RoutePainter extends CustomPainter {
     required this.endColor,
     required this.revisitGrid,
     this.strokeScale = 1.0,
+    this.marker,
+    this.markerColor = AppColors.onAccent,
+    this.markerRing = AppColors.roadPaint,
   });
 
   final List<TrackPoint> points;
@@ -127,6 +137,9 @@ class RoutePainter extends CustomPainter {
 
   /// Thickens the line and end dots for large canvases (the share card).
   final double strokeScale;
+  final TrackPoint? marker;
+  final Color markerColor;
+  final Color markerRing;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -217,11 +230,19 @@ class RoutePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0 * strokeScale,
     );
+
+    final at = marker;
+    if (at != null) {
+      final p = project(at);
+      canvas.drawCircle(p, 12, Paint()..color = markerRing);
+      canvas.drawCircle(p, 8.5, Paint()..color = markerColor);
+    }
   }
 
   @override
   bool shouldRepaint(covariant RoutePainter oldDelegate) {
     return oldDelegate.points != points ||
+        oldDelegate.marker != marker ||
         oldDelegate.startColor != startColor ||
         oldDelegate.endColor != endColor;
   }

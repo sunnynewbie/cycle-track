@@ -25,6 +25,7 @@ class EffortTimeline extends StatefulWidget {
     this.activityType = ActivityType.cycling,
     this.height = 120,
     this.emptyLabel = 'Effort breakdown will appear once GPS moves',
+    this.showChart = true,
   });
 
   final List<TrackPoint> points;
@@ -34,6 +35,10 @@ class EffortTimeline extends StatefulWidget {
   /// Height of the plot itself (axis labels and the breakdown come on top).
   final double height;
   final String emptyLabel;
+
+  /// False leaves only the time spent in each zone, where another chart (the
+  /// hill profile) already shows effort along the ride and shares its colors.
+  final bool showChart;
 
   @override
   State<EffortTimeline> createState() => _EffortTimelineState();
@@ -211,20 +216,20 @@ EffortZone _zoneForRatio(double ratio) {
 /// One-hue ramp (light = low, dark = high on a light surface; reversed on
 /// dark so harder effort keeps the most contrast). Validated as an ordinal
 /// ramp against both surfaces.
-class _ZoneColors {
-  const _ZoneColors(this.low, this.moderate, this.high);
+class EffortColors {
+  const EffortColors(this.low, this.moderate, this.high);
 
   final Color low;
   final Color moderate;
   final Color high;
 
-  static _ZoneColors of(BuildContext context) => AppColors.isDark(context)
-      ? const _ZoneColors(
+  static EffortColors of(BuildContext context) => AppColors.isDark(context)
+      ? const EffortColors(
           Color(0xFF8F6C0C),
           Color(0xFFD6A20F),
           Color(0xFFFFE48C),
         )
-      : const _ZoneColors(
+      : const EffortColors(
           Color(0xFFBF8A00),
           Color(0xFF8A6000),
           Color(0xFF452F00),
@@ -288,7 +293,7 @@ class _EffortTimelineState extends State<EffortTimeline> {
     for (final s in segments) {
       zoneMs[s.zone] = zoneMs[s.zone]! + s.durationMs;
     }
-    final colors = _ZoneColors.of(context);
+    final colors = EffortColors.of(context);
     final label = AppColors.label(context);
     final selected = _selected != null && _selected! < samples.length
         ? samples[_selected!]
@@ -346,78 +351,80 @@ class _EffortTimelineState extends State<EffortTimeline> {
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
-              ExcludeSemantics(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth - _labelGutter;
-                    void select(double dx) {
-                      if (samples.isEmpty || width <= 0) return;
-                      final t = (dx / width).clamp(0.0, 1.0) * totalMs;
-                      var best = 0;
-                      for (var i = 1; i < samples.length; i++) {
-                        if ((samples[i].midMs - t).abs() <
-                            (samples[best].midMs - t).abs()) {
-                          best = i;
+              if (widget.showChart) ...[
+                const SizedBox(height: 10),
+                ExcludeSemantics(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth - _labelGutter;
+                      void select(double dx) {
+                        if (samples.isEmpty || width <= 0) return;
+                        final t = (dx / width).clamp(0.0, 1.0) * totalMs;
+                        var best = 0;
+                        for (var i = 1; i < samples.length; i++) {
+                          if ((samples[i].midMs - t).abs() <
+                              (samples[best].midMs - t).abs()) {
+                            best = i;
+                          }
                         }
+                        if (best != _selected) setState(() => _selected = best);
                       }
-                      if (best != _selected) setState(() => _selected = best);
-                    }
 
-                    void clear() {
-                      if (_selected != null) setState(() => _selected = null);
-                    }
+                      void clear() {
+                        if (_selected != null) setState(() => _selected = null);
+                      }
 
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) => select(d.localPosition.dx),
-                      onTapUp: (_) => clear(),
-                      onHorizontalDragStart: (d) => select(d.localPosition.dx),
-                      onHorizontalDragUpdate: (d) => select(d.localPosition.dx),
-                      onHorizontalDragEnd: (_) => clear(),
-                      onHorizontalDragCancel: clear,
-                      child: SizedBox(
-                        height: widget.height,
-                        width: double.infinity,
-                        child: CustomPaint(
-                          painter: _EffortChartPainter(
-                            samples: samples,
-                            totalMs: totalMs,
-                            colors: colors,
-                            gridColor: AppColors.separator(context),
-                            referenceColor: secondary,
-                            surfaceColor: AppColors.surface(context),
-                            selected: _selected,
-                            textDirection: Directionality.of(context),
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (d) => select(d.localPosition.dx),
+                        onTapUp: (_) => clear(),
+                        onHorizontalDragStart: (d) => select(d.localPosition.dx),
+                        onHorizontalDragUpdate: (d) => select(d.localPosition.dx),
+                        onHorizontalDragEnd: (_) => clear(),
+                        onHorizontalDragCancel: clear,
+                        child: SizedBox(
+                          height: widget.height,
+                          width: double.infinity,
+                          child: CustomPaint(
+                            painter: _EffortChartPainter(
+                              samples: samples,
+                              totalMs: totalMs,
+                              colors: colors,
+                              gridColor: AppColors.separator(context),
+                              referenceColor: secondary,
+                              surfaceColor: AppColors.surface(context),
+                              selected: _selected,
+                              textDirection: Directionality.of(context),
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 4),
-              ExcludeSemantics(
-                child: DefaultTextStyle(
-                  style: TextStyle(
-                    color: secondary,
-                    fontSize: 12,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                      );
+                    },
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: _labelGutter),
-                    child: Row(
-                      children: [
-                        Text(_formatClock(0)),
-                        const Spacer(),
-                        Text(_formatClock(totalMs / 2)),
-                        const Spacer(),
-                        Text(_formatClock(totalMs)),
-                      ],
+                ),
+                const SizedBox(height: 4),
+                ExcludeSemantics(
+                  child: DefaultTextStyle(
+                    style: TextStyle(
+                      color: secondary,
+                      fontSize: 12,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: _labelGutter),
+                      child: Row(
+                        children: [
+                          Text(_formatClock(0)),
+                          const Spacer(),
+                          Text(_formatClock(totalMs / 2)),
+                          const Spacer(),
+                          Text(_formatClock(totalMs)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
+              ],
               const SizedBox(height: 14),
               ExcludeSemantics(
                 child: Column(
@@ -564,7 +571,7 @@ class _EffortChartPainter extends CustomPainter {
 
   final List<EffortSample> samples;
   final double totalMs;
-  final _ZoneColors colors;
+  final EffortColors colors;
   final Color gridColor;
   final Color referenceColor;
   final Color surfaceColor;

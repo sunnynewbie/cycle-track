@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/utils/gpx_exporter.dart';
+import '../../core/utils/hill_samples.dart';
 import '../../core/utils/ride_math.dart';
 import '../../core/utils/tcx_exporter.dart';
 import '../../domain/entities/ride.dart';
@@ -14,6 +15,7 @@ import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_text.dart';
 import '../widgets/effort_timeline.dart';
+import '../widgets/hill_profile.dart';
 import '../widgets/ride_row.dart' show formatRideDate;
 import '../widgets/route_canvas.dart';
 import '../widgets/screen_header.dart';
@@ -31,6 +33,9 @@ class RideDetailScreen extends StatefulWidget {
 
 class _RideDetailScreenState extends State<RideDetailScreen> {
   List<TrackPoint> _points = [];
+  List<HillSample> _hills = [];
+  List<EffortSample> _effort = [];
+  int? _selectedHill;
   double _riderWeightKg = 75.0;
   bool _loading = true;
 
@@ -57,6 +62,11 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
       if (!mounted) return;
       setState(() {
         _points = pts;
+        // Worked out once, so dragging along the hills stays smooth.
+        _hills = hillSamples(pts, totalDistanceM: widget.ride.distanceMeters);
+        _effort = smoothEffort(
+          effortSegments(pts, _riderWeightKg, activityType: widget.ride.activityType),
+        );
         _loading = false;
       });
     } catch (_) {
@@ -268,7 +278,21 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
                         points: _points,
                         height: 240,
                         emptyLabel: 'No GPS route recorded for this ride',
+                        marker: _selectedHill == null
+                            ? null
+                            : _hills[_selectedHill!].point,
                       ),
+                if (_hills.length > 1) ...[
+                  const SizedBox(height: 12),
+                  HillProfile(
+                    samples: _hills,
+                    effort: _effort,
+                    totalDistanceM: ride.distanceMeters,
+                    isMetric: isMetric,
+                    selected: _selectedHill,
+                    onSelect: (index) => setState(() => _selectedHill = index),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 ...rows,
                 const SizedBox(height: 20),
@@ -276,6 +300,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
                   points: _points,
                   riderWeightKg: _riderWeightKg,
                   activityType: ride.activityType,
+                  showChart: false,
                 ),
               ],
             ),
