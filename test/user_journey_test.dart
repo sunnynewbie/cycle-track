@@ -126,7 +126,7 @@ void main() {
       expect(find.text('This Week'), findsWidgets);
 
       // Opening the ride shows the Bicycle Ride detail screen.
-      await _tapFinder(tester, find.textContaining('km/h  •').first);
+      await _tapFinder(tester, find.textContaining('Today, ').first);
       expect(find.text('Bicycle Ride'), findsWidgets);
 
       await repo.dispose();
@@ -140,7 +140,7 @@ void main() {
       await _pumpApp(tester, repo);
 
       // Switches the activity picker to Run/Walk while still idle.
-      await _tap(tester, 'Run / Walk');
+      await _tap(tester, 'Switch to run or walk');
       await _tap(tester, 'Start Run/Walk');
 
       repo.emitPoint(firstFix);
@@ -152,7 +152,7 @@ void main() {
       await _tap(tester, 'Finish & Save');
 
       await _tap(tester, 'History');
-      await _tapFinder(tester, find.textContaining('km/h  •').first);
+      await _tapFinder(tester, find.textContaining('Today, ').first);
 
       // The detail screen's title confirms it was saved as Run/Walk, not cycling.
       expect(find.text('Run / Walk'), findsWidgets);
@@ -191,7 +191,10 @@ void main() {
       await _tap(tester, 'Start Ride');
       expect(find.bySemanticsLabel(RegExp(r'Distance: 0\.00 km')), findsWidgets);
 
-      // Units live in Settings; the ride in progress follows the change.
+      // Units live in Settings; the ride in progress follows the change. The
+      // tabs are hidden while recording and come back on pause.
+      expect(find.text('Settings'), findsNothing);
+      await _tap(tester, 'Pause');
       await _tap(tester, 'Settings');
       await _tap(tester, 'mi');
       await _tap(tester, 'Ride');
@@ -211,7 +214,7 @@ void main() {
       await recordAndSaveARide(tester, repo);
 
       await _tap(tester, 'History');
-      await _tapFinder(tester, find.textContaining('km/h  •').first);
+      await _tapFinder(tester, find.textContaining('Today, ').first);
 
       await _tapFinder(tester, find.byIcon(CupertinoIcons.share).first);
       expect(find.text('GPX (route only)'), findsWidgets);
@@ -241,7 +244,7 @@ void main() {
       await recordAndSaveARide(tester, repo);
 
       await _tap(tester, 'History');
-      await _tapFinder(tester, find.textContaining('km/h  •').first);
+      await _tapFinder(tester, find.textContaining('Today, ').first);
 
       await _tapFinder(tester, find.byIcon(CupertinoIcons.share).first);
       await _tap(tester, 'Share Card (social media)');
@@ -302,7 +305,7 @@ void main() {
       await recordAndSaveARide(tester, repo);
 
       await _tap(tester, 'History');
-      await _tapFinder(tester, find.textContaining('km/h  •').first);
+      await _tapFinder(tester, find.textContaining('Today, ').first);
 
       await _tapFinder(tester, find.byIcon(CupertinoIcons.delete).first);
       expect(find.text('Delete Ride?'), findsWidgets);

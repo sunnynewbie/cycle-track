@@ -6,7 +6,7 @@ import '../bloc/ride/ride_bloc.dart';
 import '../bloc/ride/ride_state.dart';
 import '../theme/app_colors.dart';
 
-/// Solid lime banner shown when a ride is active; returns to the Ride tab.
+/// Solid yellow banner shown when a ride is active; returns to the Ride tab.
 class LiveActivityPill extends StatelessWidget {
   const LiveActivityPill({super.key, required this.onTap});
 
@@ -56,7 +56,7 @@ class LiveActivityPill extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
                 color: AppColors.accent(context),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(6),
               ),
               child: Row(
                 children: [

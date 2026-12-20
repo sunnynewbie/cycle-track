@@ -4,7 +4,6 @@ import '../../core/utils/ride_math.dart';
 import '../../core/utils/ride_stats.dart';
 import '../../domain/entities/ride.dart';
 import '../theme/app_colors.dart';
-import 'app_card.dart';
 import 'app_divider.dart';
 import 'stat_tile.dart';
 
@@ -36,9 +35,7 @@ class HistoryStatsCard extends StatelessWidget {
       label: 'This week: $weekDist, $weekTime. This month: $monthDist, $monthTime. '
           'Current streak: $streakLabel, best streak $bestLabel.',
       excludeSemantics: true,
-      child: AppCard(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        child: Column(
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -78,7 +75,6 @@ class HistoryStatsCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }

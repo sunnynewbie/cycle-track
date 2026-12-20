@@ -783,13 +783,18 @@ void main() {
 
     expect(find.text('History'), findsOneWidget);
 
-    await tester.tap(find.byIcon(CupertinoIcons.fullscreen));
+    // Turned on in Settings, left from the Ride tab.
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CupertinoSwitch).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ride'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Exit'), findsOneWidget);
+    expect(find.text('Exit full screen'), findsOneWidget);
     expect(find.text('History'), findsNothing);
 
-    await tester.tap(find.text('Exit'));
+    await tester.tap(find.text('Exit full screen'));
     await tester.pumpAndSettle();
 
     expect(find.text('History'), findsOneWidget);

@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -17,6 +18,10 @@ import 'presentation/widgets/app_text.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    final license = await rootBundle.loadString('assets/fonts/Overpass-OFL.txt');
+    yield LicenseEntryWithLineBreaks(const ['Overpass'], license);
+  });
   runApp(CycleTrackApp(repository: RideRepositoryImpl()));
 }
 
@@ -73,9 +78,15 @@ class _CycleTrackAppState extends State<CycleTrackApp> {
             debugShowCheckedModeBanner: false,
             theme: AppColors.theme,
             home: BlocSelector<RideBloc, RideState, bool>(
-              selector: (state) => state.isFullScreen,
-              builder: (context, isFullScreen) {
-                final showTabBar = !(isFullScreen && _selectedTab == 0);
+              // While riding the tabs make way for bigger numbers. Pausing by
+              // hand brings them back; an auto-pause doesn't, so the buttons
+              // never move on their own.
+              selector: (state) =>
+                  state.isFullScreen ||
+                  state.status == RideStatus.recording ||
+                  state.isAutoPaused,
+              builder: (context, rideOwnsScreen) {
+                final showTabBar = !(rideOwnsScreen && _selectedTab == 0);
                 return AnnotatedRegion<SystemUiOverlayStyle>(
                   value: AppColors.systemOverlay(context),
                   child: ColoredBox(
@@ -130,36 +141,28 @@ class _TabBar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelect;
 
-  static const _tabs = [
-    (icon: CupertinoIcons.speedometer, label: 'Ride'),
-    (icon: CupertinoIcons.clock, label: 'History'),
-    (icon: CupertinoIcons.gear, label: 'Settings'),
-  ];
+  static const _tabs = ['Ride', 'History', 'Settings'];
 
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surface(context),
+        color: AppColors.background(context),
         border: Border(top: BorderSide(color: AppColors.separator(context))),
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-          child: Row(
-            children: [
-              for (final (index, tab) in _tabs.indexed)
-                Expanded(
-                  child: _TabItem(
-                    icon: tab.icon,
-                    label: tab.label,
-                    selected: index == selectedIndex,
-                    onTap: () => onSelect(index),
-                  ),
+        child: Row(
+          children: [
+            for (final (index, label) in _tabs.indexed)
+              Expanded(
+                child: _TabItem(
+                  label: label,
+                  selected: index == selectedIndex,
+                  onTap: () => onSelect(index),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -167,22 +170,14 @@ class _TabBar extends StatelessWidget {
 }
 
 class _TabItem extends StatelessWidget {
-  const _TabItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
+  const _TabItem({required this.label, required this.selected, required this.onTap});
 
-  final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final inactive = AppColors.secondaryLabel(context);
-
     return Semantics(
       button: true,
       selected: selected,
@@ -191,29 +186,28 @@ class _TabItem extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: 60,
-              height: 32,
-              decoration: BoxDecoration(
+        child: Container(
+          height: 60,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(
                 color: selected ? AppColors.accent(context) : const Color(0x00000000),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(icon, size: 22, color: selected ? AppColors.onAccent : inactive),
-            ),
-            const SizedBox(height: 3),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: AppText(
-                label,
-                role: selected ? AppTextRole.tabLabelSelected : AppTextRole.tabLabel,
-                color: selected ? AppColors.label(context) : inactive,
+                width: 5,
               ),
             ),
-          ],
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: AppText(
+              label,
+              role: selected ? AppTextRole.tabLabelSelected : AppTextRole.tabLabel,
+              color: selected
+                  ? AppColors.label(context)
+                  : AppColors.secondaryLabel(context),
+            ),
+          ),
         ),
       ),
     );

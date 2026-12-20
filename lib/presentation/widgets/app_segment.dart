@@ -5,7 +5,7 @@ import 'app_card.dart';
 import 'app_text.dart';
 
 /// One option in a picker, or a standalone on/off chip. Selected options are
-/// filled with the text color, which keeps lime free for the main action.
+/// filled with the text color, which keeps yellow free for the main action.
 class AppSegment extends StatelessWidget {
   const AppSegment({
     super.key,
@@ -38,7 +38,7 @@ class AppSegment extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
             color: selected ? AppColors.label(context) : const Color(0x00000000),
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(4),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -110,7 +110,7 @@ class AppSegmentedControl<T> extends StatelessWidget {
       explicitChildNodes: true,
       label: '$semanticsLabel, currently ${labelOf(selected)}',
       child: AppCard(
-        borderRadius: 14,
+        borderRadius: 6,
         padding: const EdgeInsets.all(3),
         color: AppColors.surfaceRaised(context),
         child: Row(

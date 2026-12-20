@@ -220,14 +220,14 @@ class _ZoneColors {
 
   static _ZoneColors of(BuildContext context) => AppColors.isDark(context)
       ? const _ZoneColors(
-          Color(0xFF5F7F0A),
-          Color(0xFF93C400),
-          Color(0xFFDDFF7A),
+          Color(0xFF8F6C0C),
+          Color(0xFFD6A20F),
+          Color(0xFFFFE48C),
         )
       : const _ZoneColors(
-          Color(0xFF86A82E),
-          Color(0xFF587D00),
-          Color(0xFF2F4700),
+          Color(0xFFBF8A00),
+          Color(0xFF8A6000),
+          Color(0xFF452F00),
         );
 
   Color forZone(EffortZone zone) => switch (zone) {
@@ -401,7 +401,7 @@ class _EffortTimelineState extends State<EffortTimeline> {
                 child: DefaultTextStyle(
                   style: TextStyle(
                     color: secondary,
-                    fontSize: 11,
+                    fontSize: 12,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                   child: Padding(
@@ -482,7 +482,7 @@ class _ZoneRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           SizedBox(
-            width: 128,
+            width: 140,
             child: Text.rich(
               TextSpan(
                 children: [
@@ -496,7 +496,7 @@ class _ZoneRow extends StatelessWidget {
                   ),
                   TextSpan(
                     text: '  $hint',
-                    style: TextStyle(color: secondary, fontSize: 11),
+                    style: TextStyle(color: secondary, fontSize: 12),
                   ),
                 ],
               ),
@@ -614,7 +614,8 @@ class _EffortChartPainter extends CustomPainter {
           text: '${(ratio * 100).round()}%',
           style: TextStyle(
             color: referenceColor,
-            fontSize: 10,
+            fontFamily: 'Overpass',
+            fontSize: 11,
             fontWeight: FontWeight.w500,
           ),
         ),

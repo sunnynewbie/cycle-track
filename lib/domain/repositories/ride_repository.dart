@@ -77,6 +77,9 @@ abstract class RideRepository {
   Future<int> saveRide(Ride ride, List<TrackPoint> points);
   Future<List<Ride>> listRides();
   Future<List<TrackPoint>> getRidePoints(int rideId);
+
+  /// The shape of a ride's route, for drawing it small in a list.
+  Future<RouteOutline> getRouteOutline(int rideId);
   Future<void> deleteRide(int rideId);
 
   // --- BLE heart-rate sensor ---

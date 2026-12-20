@@ -149,14 +149,16 @@ class RoutePainter extends CustomPainter {
     final drawH = math.max(1.0, size.height - padding * 2);
 
     final latSpan = math.max(1e-5, maxLat - minLat);
-    final lonSpan = math.max(1e-5, maxLon - minLon);
+    // A degree of longitude is shorter the further you are from the equator.
+    final squeeze = math.cos((minLat + maxLat) / 2 * math.pi / 180);
+    final lonSpan = math.max(1e-5, (maxLon - minLon) * squeeze);
     final scale = math.min(drawW / lonSpan, drawH / latSpan);
 
     final xOffset = padding + (drawW - lonSpan * scale) / 2;
     final yOffset = padding + (drawH - latSpan * scale) / 2;
 
     Offset project(TrackPoint p) {
-      final x = xOffset + (p.lon - minLon) * scale;
+      final x = xOffset + (p.lon - minLon) * squeeze * scale;
       final y = yOffset + (maxLat - p.lat) * scale;
       return Offset(x, y);
     }

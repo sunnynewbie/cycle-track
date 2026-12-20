@@ -1,6 +1,6 @@
 # Cycle Track
 
-An Android-first ride-tracking application — bicycle rides and running/walking — built with **Flutter**, **Kotlin native platform channels**, **BLoC Clean Architecture**, **SQLite (`sqflite`)**, and a bold, high-contrast UI (`cupertino_ui`).
+An Android-first ride-tracking application — bicycle rides and running/walking — built with **Flutter**, **Kotlin native platform channels**, **BLoC Clean Architecture**, **SQLite (`sqflite`)**, and a high-contrast road-inspired UI (`cupertino_ui`).
 
 ## Screenshots
 
@@ -18,7 +18,7 @@ An Android-first ride-tracking application — bicycle rides and running/walking
 - **Voice Updates:** Spoken announcements, each with its own switch in Settings (on by default): every completed kilometer/mile with time and average speed, and ride start/pause/resume/finish. Uses the phone's own text-to-speech engine and lowers music while speaking.
 - **Local Persistence:** Stores rides (including activity type), GPS track points, and `km`/`mi` unit preferences in SQLite (`sqflite`).
 - **History Stats & Streaks:** Weekly/monthly distance and time totals, plus a current/best riding-streak counter, aggregated on the fly from saved rides — no extra schema needed.
-- **Bold Sport UI & Accessibility:** Solid surfaces with an electric-lime accent in light and dark themes (`AppColors`), ride controls pinned within thumb reach, TalkBack `Semantics` labels/announcements, `2.0x` dynamic text scaling support, and card outlines in high-contrast mode.
+- **Road Design & Accessibility:** Your distance drawn as one road: the week winds down to the Start button, History is a stretch of road per ride, and the current kilometer fills with paint as you ride. Asphalt, white and signal yellow in light and dark themes (`AppColors`), Overpass road-sign lettering (SIL Open Font License), ride controls pinned within thumb reach, TalkBack `Semantics` labels/announcements, `2.0x` dynamic text scaling support, and card outlines in high-contrast mode.
 
 ## Project Structure
 

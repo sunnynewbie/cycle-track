@@ -222,6 +222,9 @@ class RideRepositoryImpl implements RideRepository {
   Future<List<Ride>> listRides() => _database.listRides();
 
   @override
+  Future<RouteOutline> getRouteOutline(int rideId) => _database.getRouteOutline(rideId);
+
+  @override
   Future<List<TrackPoint>> getRidePoints(int rideId) =>
       _database.getRidePoints(rideId);
 

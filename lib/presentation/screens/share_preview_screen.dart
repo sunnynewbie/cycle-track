@@ -211,7 +211,7 @@ class _SharePreviewScreenState extends State<SharePreviewScreen> {
                 // Stickers are transparent by design, so no photo for them.
                 if (!_style.isTransparent)
                   AppCard(
-                    borderRadius: 14,
+                    borderRadius: 6,
                     padding: const EdgeInsets.all(3),
                     color: AppColors.surfaceRaised(context),
                     child: AppSegment(
@@ -252,7 +252,7 @@ class _SharePreviewScreenState extends State<SharePreviewScreen> {
               children: [
                 for (final stat in ShareStat.values)
                   AppCard(
-                    borderRadius: 14,
+                    borderRadius: 6,
                     padding: const EdgeInsets.all(3),
                     color: AppColors.surfaceRaised(context),
                     child: AppSegment(

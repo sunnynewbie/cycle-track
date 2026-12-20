@@ -105,25 +105,25 @@ class _Palette {
   final Color routeEnd;
 
   static const dark = _Palette(
-    background: Color(0xFF0B0C0B),
+    background: Color(0xFF141617),
     text: CupertinoColors.white,
     muted: Color(0xB3FFFFFF),
     panel: Color(0x14FFFFFF),
     panelBorder: Color(0x26FFFFFF),
-    badge: Color(0xFFC6FF00),
-    routeStart: Color(0xFF93C400),
-    routeEnd: Color(0xFFDDFF7A),
+    badge: Color(0xFFFFC917),
+    routeStart: Color(0xFFD6A20F),
+    routeEnd: Color(0xFFFFE48C),
   );
 
   static const light = _Palette(
-    background: Color(0xFFF2F4EE),
-    text: Color(0xFF10130D),
-    muted: Color(0xB310130D),
-    panel: Color(0x0F10130D),
-    panelBorder: Color(0x1F10130D),
-    badge: Color(0xFFB4F000),
-    routeStart: Color(0xFF86A82E),
-    routeEnd: Color(0xFF2F4700),
+    background: Color(0xFFE7EAE4),
+    text: Color(0xFF1D2022),
+    muted: Color(0xB31D2022),
+    panel: Color(0x0F1D2022),
+    panelBorder: Color(0x1F1D2022),
+    badge: Color(0xFFFFC917),
+    routeStart: Color(0xFFBF8A00),
+    routeEnd: Color(0xFF452F00),
   );
 
   static _Palette of(ShareCardTheme theme) =>
@@ -319,7 +319,7 @@ class _Header extends StatelessWidget {
           height: 64,
           decoration: BoxDecoration(
             color: palette.badge,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(
             activityIcon(ride.activityType),
@@ -402,7 +402,7 @@ class _RouteArea extends StatelessWidget {
     if (!framed) return content;
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
+      borderRadius: BorderRadius.circular(8),
       child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
@@ -485,16 +485,15 @@ class _StatTile extends StatelessWidget {
           style: TextStyle(
             color: palette.text,
             fontSize: valueSize,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w900,
           ),
         ),
         const SizedBox(height: 4),
         Text(
-          label.toUpperCase(),
+          label,
           style: TextStyle(
             color: palette.muted,
-            fontSize: 15,
-            letterSpacing: 0.6,
+            fontSize: 20,
             fontWeight: FontWeight.w600,
           ),
         ),

@@ -50,6 +50,9 @@ class TrackPoint extends Equatable {
       ];
 }
 
+/// A route reduced to a few dozen positions, enough to show its shape.
+typedef RouteOutline = List<({double lat, double lon})>;
+
 /// Persisted summary of a completed ride, run, or walk.
 class Ride extends Equatable {
   const Ride({

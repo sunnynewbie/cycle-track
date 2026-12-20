@@ -63,6 +63,15 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  assets:
+    - assets/fonts/Overpass-OFL.txt
+
+  # Road-sign lettering, one variable file covering every weight.
+  fonts:
+    - family: Overpass
+      fonts:
+        - asset: assets/fonts/Overpass.ttf
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

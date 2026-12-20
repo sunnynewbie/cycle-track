@@ -223,6 +223,12 @@ class FakeRideRepository implements RideRepository {
       List.unmodifiable(_ridePoints[rideId] ?? const []);
 
   @override
+  Future<RouteOutline> getRouteOutline(int rideId) async => [
+        for (final p in _ridePoints[rideId] ?? const <TrackPoint>[])
+          (lat: p.lat, lon: p.lon),
+      ];
+
+  @override
   Future<void> deleteRide(int rideId) async {
     _rides.removeWhere((r) => r.id == rideId);
     _ridePoints.remove(rideId);

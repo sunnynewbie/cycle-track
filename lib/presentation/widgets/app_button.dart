@@ -31,8 +31,8 @@ class AppButton extends StatelessWidget {
           AppColors.label(context),
         ),
       AppButtonKind.danger => (
-          AppColors.danger(context),
-          AppColors.onDanger(context),
+          AppColors.dangerFill,
+          AppColors.onDanger,
         ),
     };
     final ink = onPressed == null ? AppColors.secondaryLabel(context) : enabledInk;
@@ -41,8 +41,8 @@ class AppButton extends StatelessWidget {
       width: double.infinity,
       child: CupertinoButton(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        minimumSize: const Size(60, 60),
-        borderRadius: BorderRadius.circular(18),
+        minimumSize: const Size(60, 72),
+        borderRadius: BorderRadius.circular(6),
         color: fill,
         disabledColor: AppColors.surfaceRaised(context),
         onPressed: onPressed,
@@ -61,13 +61,44 @@ class AppButton extends StatelessWidget {
                       label,
                       style: TextStyle(
                         color: ink,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
+                        fontFamily: 'Overpass',
+                        fontSize: 24,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
                   ],
                 ),
               ),
+      ),
+    );
+  }
+}
+
+/// An underlined text action for the less important choice on a screen.
+class AppTextLink extends StatelessWidget {
+  const AppTextLink({super.key, required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = AppColors.label(context);
+    return CupertinoButton(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(48, 48),
+      onPressed: onPressed,
+      child: Text(
+        label,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: ink,
+          fontFamily: 'Overpass',
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+          decoration: TextDecoration.underline,
+          decorationColor: ink,
+        ),
       ),
     );
   }
@@ -96,7 +127,7 @@ class AppIconButton extends StatelessWidget {
       child: CupertinoButton(
         padding: EdgeInsets.zero,
         minimumSize: const Size(48, 48),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(6),
         color: AppColors.surfaceRaised(context),
         disabledColor: AppColors.surfaceRaised(context),
         onPressed: onPressed,

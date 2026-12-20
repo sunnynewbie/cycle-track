@@ -26,6 +26,9 @@ enum AppTextRole {
   heroValue,
   weekValue,
   heroUnit,
+  bigValue,
+  stopValue,
+  heading,
   tabLabel,
   tabLabelSelected,
 }
@@ -106,6 +109,12 @@ class AppText extends StatelessWidget {
         return AppTextStyles.weekValue;
       case AppTextRole.heroUnit:
         return AppTextStyles.heroUnit;
+      case AppTextRole.bigValue:
+        return AppTextStyles.bigValue;
+      case AppTextRole.stopValue:
+        return AppTextStyles.stopValue;
+      case AppTextRole.heading:
+        return AppTextStyles.heading;
       case AppTextRole.tabLabel:
         return AppTextStyles.tabLabel;
       case AppTextRole.tabLabelSelected:
@@ -122,7 +131,10 @@ class AppText extends StatelessWidget {
       maxLines: maxLines,
       overflow: overflow,
       textAlign: textAlign,
-      style: _styleFor(role).copyWith(color: resolvedColor),
+      style: _styleFor(role).copyWith(
+        color: resolvedColor,
+        fontFamily: 'Overpass',
+      ),
     );
   }
 }

@@ -11,22 +11,22 @@ what should be on screen afterward.
 
 | ID | Title | Pre | Steps | Expected |
 |----|-------|-----|-------|----------|
-| RIDE-01 | Start a bike ride | Location permission granted, GPS on, app on Ride tab, idle | 1. Leave activity picker on "Bicycle Ride". 2. Tap **Start Ride**. | Button area switches to Pause/Finish controls; the header title reads "Recording"; distance/speed readouts begin updating as GPS fixes arrive. |
+| RIDE-01 | Start a bike ride | Location permission granted, GPS on, app on Ride tab, idle | 1. Check the link under the button says "Switch to run or walk". 2. Tap **Start Ride**. | Button area switches to Pause/Finish controls; the header title reads "Recording"; distance/speed readouts begin updating as GPS fixes arrive. |
 | RIDE-02 | Pause and resume | Ride in progress | 1. Tap **Pause**. 2. Wait a few seconds. 3. Tap **Resume**. | While paused, distance/duration stop advancing and status reads "Paused". After resuming, they continue from where they left off (no jump or reset). |
 | RIDE-03 | Finish and save | Ride in progress with at least a few GPS fixes | 1. Tap **Finish**. 2. In the "Finish Ride?" dialog, tap **Finish & Save**. | Returns to the idle Ride tab; distance/duration reset to zero for the next ride; the ride now appears at the top of History with correct distance/duration. |
 | RIDE-04 | Discard instead of saving | Ride in progress | 1. Tap **Finish**. 2. Tap **Discard**. | Returns to idle Ride tab; nothing was added to History. |
 | RIDE-05 | "Keep Riding" cancels the dialog | Ride in progress | 1. Tap **Finish**. 2. Tap **Keep Riding**. | Dialog closes; ride keeps recording exactly as before (status still "Recording", timer did not reset). |
 | RIDE-06 | GPS drift / noise is filtered | Ride in progress, stationary indoors or standing still outside | Leave the phone stationary for 30–60 seconds while "recording". | Distance barely increases (ideally stays near 0) despite small GPS jitter — no sudden multi-meter jumps from noise. |
-| RIDE-07 | Full-screen GPS cockpit | Ride in progress | Tap the full-screen toggle icon in the header. | Tab bar hides, the screen shows a larger, simplified live-metrics view; tapping the toggle again restores the normal tab layout. |
+| RIDE-07 | Recording view and full screen | Ride in progress | 1. Look at the screen while recording. 2. Tap **Show all stats**, then back. 3. Tap **Pause**. 4. Turn on **Full-Screen GPS Mode** in Settings, return to Ride. | While recording, the tabs are hidden and only speed, distance and time show beside the current kilometer, which fills with yellow. All stats open and close with Pause/Finish always visible. Pausing by hand brings the tabs back; an auto-pause does not. Full screen also hides the system bars until **Exit full screen** is tapped. |
 
 ## 2. Ride tracking — Run/Walk
 
 | ID | Title | Pre | Steps | Expected |
 |----|-------|-----|-------|----------|
-| RUN-01 | Switch to Run/Walk before starting | Idle Ride tab | Tap the "Run / Walk" segment in the activity picker. | Picker highlights "Run / Walk"; Start button label changes to **Start Run/Walk**. |
-| RUN-02 | Activity picker locks while recording | Run/Walk ride in progress | Try to tap the "Bicycle Ride" segment. | Tapping has no effect — the activity can't be changed mid-ride. |
+| RUN-01 | Switch to Run/Walk before starting | Idle Ride tab | Tap **Switch to run or walk** under the Start button. | The Start button changes to **Start Run/Walk** and the link to "Switch to bicycle ride". |
+| RUN-02 | Activity can't change while recording | Run/Walk ride in progress | Look for the activity link. | It is not shown while recording — the activity can't be changed mid-ride. |
 | RUN-03 | Slow walking still counts as movement | Run/Walk ride in progress, walking slowly (~1–2 km/h) | Walk a short, slow loop for a minute. | Distance/duration advance; the ride isn't treated as "not moving" the way it would be at the same speed in cycling mode. |
-| RUN-04 | Saved Run/Walk ride is tagged correctly | Finished and saved a Run/Walk ride | Open the ride from History. | Detail screen's title reads "Run / Walk" (not "Bicycle Ride"); History row's icon matches a person/walking icon, not a bike icon. |
+| RUN-04 | Saved Run/Walk ride is tagged correctly | Finished and saved a Run/Walk ride | Open the ride from History. | Detail screen's title reads "Run / Walk" (not "Bicycle Ride"); the History row says "Run / Walk" under the date. |
 | RUN-05 | Calories differ sensibly from cycling | Two short rides of similar duration/speed, one cycling, one Run/Walk | Compare the Calories figure on each ride's detail screen. | Values are plausible for each activity (not identical, not wildly off) — Run/Walk uses a different calorie model than cycling. |
 
 ## 3. History

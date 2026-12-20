@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:sqflite/sqflite.dart';
 
 import '../../domain/entities/activity_type.dart';
@@ -186,6 +188,31 @@ class RideDatabase {
           ),
         )
         .toList();
+  }
+
+  /// Reads roughly 80 evenly spaced points, so a long ride costs History no
+  /// more than a short one.
+  Future<RouteOutline> getRouteOutline(int rideId) async {
+    final db = await database;
+    final range = (await db.rawQuery(
+      'SELECT MIN(id) AS first, MAX(id) AS last FROM track_points WHERE ride_id = ?',
+      [rideId],
+    ))
+        .single;
+    final first = range['first'] as int?;
+    final last = range['last'] as int?;
+    if (first == null || last == null) return const [];
+    // A ride's points are saved in one batch, so their ids run in sequence.
+    final step = math.max(1, (last - first) ~/ 80);
+    final rows = await db.rawQuery(
+      'SELECT lat, lon FROM track_points '
+      'WHERE ride_id = ? AND ((id - ?) % ? = 0 OR id = ?) ORDER BY timestamp_ms ASC',
+      [rideId, first, step, last],
+    );
+    return [
+      for (final row in rows)
+        (lat: (row['lat'] as num).toDouble(), lon: (row['lon'] as num).toDouble()),
+    ];
   }
 
   Future<List<TrackPoint>> getRidePoints(int rideId) async {

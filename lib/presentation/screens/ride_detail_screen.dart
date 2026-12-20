@@ -17,7 +17,7 @@ import '../widgets/effort_timeline.dart';
 import '../widgets/ride_row.dart' show formatRideDate;
 import '../widgets/route_canvas.dart';
 import '../widgets/screen_header.dart';
-import '../widgets/stat_tile.dart';
+import '../widgets/stat_row.dart';
 import 'share_preview_screen.dart';
 
 class RideDetailScreen extends StatefulWidget {
@@ -179,34 +179,34 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
     final distance = RideUnits.distanceValue(ride.distanceMeters, isMetric: isMetric);
     final distanceUnit = RideUnits.distanceUnit(isMetric: isMetric);
 
-    final tiles = [
-      StatTile(
-        label: 'Duration',
+    final rows = [
+      StatRow(
+        label: 'Time',
         value: RideUnits.formatDuration(Duration(milliseconds: ride.durationMs)),
       ),
-      StatTile(
-        label: 'Avg speed',
+      StatRow(
+        label: 'Average speed',
         value: speed(ride.avgSpeedMps),
         unit: speedUnit,
       ),
-      StatTile(
-        label: 'Moving avg',
+      StatRow(
+        label: 'Moving average',
         value: speed(ride.movingAvgSpeedMps),
         unit: speedUnit,
       ),
-      StatTile(label: 'Max speed', value: speed(ride.maxSpeedMps), unit: speedUnit),
-      StatTile(
-        label: 'Elevation gain',
+      StatRow(label: 'Max speed', value: speed(ride.maxSpeedMps), unit: speedUnit),
+      StatRow(
+        label: 'Climbed',
         value: elevation(ride.elevationGainMeters),
         unit: elevationUnit,
       ),
-      StatTile(
-        label: 'Elevation loss',
+      StatRow(
+        label: 'Descended',
         value: elevation(ride.elevationLossMeters),
         unit: elevationUnit,
       ),
-      StatTile(label: 'Calories', value: '${ride.caloriesKcal.round()}', unit: 'kcal'),
-      StatTile(label: 'GPS samples', value: '${_points.length}'),
+      StatRow(label: 'Calories', value: '${ride.caloriesKcal.round()}', unit: 'kcal'),
+      StatRow(label: 'GPS samples', value: '${_points.length}'),
     ];
 
     return CupertinoPageScaffold(
@@ -237,7 +237,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
                 Semantics(
                   label: 'Distance: $distance $distanceUnit',
@@ -269,17 +269,9 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
                         height: 240,
                         emptyLabel: 'No GPS route recorded for this ride',
                       ),
-                for (var i = 0; i < tiles.length; i += 2) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(child: tiles[i]),
-                      const SizedBox(width: 10),
-                      Expanded(child: tiles[i + 1]),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
+                ...rows,
+                const SizedBox(height: 20),
                 EffortTimeline(
                   points: _points,
                   riderWeightKg: _riderWeightKg,
