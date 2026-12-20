@@ -16,6 +16,14 @@ class FakeRideRepository implements RideRepository {
   bool storedIsMetric = true;
   double storedWeightKg = 75.0;
   bool storedAutoPause = true;
+  bool storedAnnounceDistance = true;
+  bool storedAnnounceEvents = true;
+
+  /// Everything read aloud, in order.
+  final List<String> spoken = [];
+
+  /// When true, the phone has no speech engine.
+  bool simulateNoSpeechEngine = false;
 
   /// Native tracking calls in order ('start', 'pause', 'autoPause', 'resume',
   /// 'stop'), so tests can check what the bloc asked the service to do.
@@ -160,6 +168,29 @@ class FakeRideRepository implements RideRepository {
   }
 
   @override
+  Future<bool> getAnnounceDistance() async => storedAnnounceDistance;
+
+  @override
+  Future<void> setAnnounceDistance(bool enabled) async {
+    storedAnnounceDistance = enabled;
+  }
+
+  @override
+  Future<bool> getAnnounceEvents() async => storedAnnounceEvents;
+
+  @override
+  Future<void> setAnnounceEvents(bool enabled) async {
+    storedAnnounceEvents = enabled;
+  }
+
+  @override
+  Future<bool> speak(String text) async {
+    if (simulateNoSpeechEngine) return false;
+    spoken.add(text);
+    return true;
+  }
+
+  @override
   Future<int> saveRide(Ride ride, List<TrackPoint> points) async {
     final id = _nextId++;
     final saved = Ride(
@@ -190,6 +221,12 @@ class FakeRideRepository implements RideRepository {
   @override
   Future<List<TrackPoint>> getRidePoints(int rideId) async =>
       List.unmodifiable(_ridePoints[rideId] ?? const []);
+
+  @override
+  Future<RouteOutline> getRouteOutline(int rideId) async => [
+        for (final p in _ridePoints[rideId] ?? const <TrackPoint>[])
+          (lat: p.lat, lon: p.lon),
+      ];
 
   @override
   Future<void> deleteRide(int rideId) async {

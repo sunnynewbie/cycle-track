@@ -4,8 +4,7 @@ import '../../core/utils/ride_math.dart';
 import '../../core/utils/ride_stats.dart';
 import '../../domain/entities/ride.dart';
 import '../theme/app_colors.dart';
-import 'glass_divider.dart';
-import 'glass_surface.dart';
+import 'app_divider.dart';
 import 'stat_tile.dart';
 
 /// Weekly/monthly totals and a riding streak, derived from the full ride
@@ -36,10 +35,7 @@ class HistoryStatsCard extends StatelessWidget {
       label: 'This week: $weekDist, $weekTime. This month: $monthDist, $monthTime. '
           'Current streak: $streakLabel, best streak $bestLabel.',
       excludeSemantics: true,
-      child: GlassSurface(
-        borderRadius: 22,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        child: Column(
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -47,14 +43,14 @@ class HistoryStatsCard extends StatelessWidget {
                 Expanded(
                   child: StatTile(label: 'This Week', value: weekDist, secondaryLine: weekTime, card: false),
                 ),
-                GlassDivider.vertical(color: secondaryColor),
+                const AppDivider.vertical(height: 60),
                 Expanded(
                   child: StatTile(label: 'This Month', value: monthDist, secondaryLine: monthTime, card: false),
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            const GlassDivider(),
+            const AppDivider(),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -62,24 +58,23 @@ class HistoryStatsCard extends StatelessWidget {
                   CupertinoIcons.flame_fill,
                   size: 18,
                   color: stats.currentStreakDays > 0
-                      ? AppColors.warning(context)
+                      ? AppColors.accentText(context)
                       : secondaryColor,
                 ),
                 const SizedBox(width: 8),
                 Text(
                   'Streak: $streakLabel',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: labelColor),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: labelColor),
                 ),
                 const Spacer(),
                 Text(
                   'Best: $bestLabel',
-                  style: TextStyle(fontSize: 13, color: secondaryColor),
+                  style: TextStyle(fontSize: 14, color: secondaryColor),
                 ),
               ],
             ),
           ],
         ),
-      ),
     );
   }
 }

@@ -7,7 +7,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:cycle_track/domain/entities/ride.dart';
 import 'package:cycle_track/main.dart';
-import 'package:cycle_track/presentation/screens/live_ride_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fakes/fake_ride_repository.dart';
@@ -17,44 +16,7 @@ Future<void> _pumpApp(WidgetTester tester, FakeRideRepository repo) async {
   await tester.pumpAndSettle();
 }
 
-/// The Ride tab's own scrollable, found unambiguously by scoping to
-/// [LiveRideScreen] — the app keeps all three tabs (Ride/History/Settings)
-/// alive in an `IndexedStack`, so an unscoped `find.byType(Scrollable)`
-/// matches three widgets at once.
-final _rideTabScrollable = find.descendant(
-  of: find.byType(LiveRideScreen),
-  matching: find.byType(Scrollable),
-);
-
-/// Drags the Ride tab's own scroll view down so the ride-control buttons
-/// ("Start Ride", "Pause"/"Resume", "Finish"), which sit below the fold,
-/// become visible — exactly what a real rider's thumb would do — then
-/// taps [text]'s first match. A plain `find.text(text).first` tap (not
-/// `scrollUntilVisible`/`ensureVisible`, which require the target to
-/// resolve to exactly one widget) is used because this app's frosted-glass
-/// surfaces can briefly keep an outgoing `AnimatedSwitcher` child in the
-/// tree alongside the incoming one, so more than one match can be normal.
-Future<void> _scrollRideTabAndTap(WidgetTester tester, String text) async {
-  await tester.drag(_rideTabScrollable, const Offset(0, -600));
-  await tester.pumpAndSettle();
-  await tester.drag(_rideTabScrollable, const Offset(0, -600));
-  await tester.pumpAndSettle();
-  await _tap(tester, text);
-}
-
-/// Scrolls the Ride tab back up to the top, where the error banner (if any)
-/// sits — the opposite of [_scrollRideTabAndTap]'s downward drag.
-Future<void> _scrollRideTabToTop(WidgetTester tester) async {
-  await tester.drag(_rideTabScrollable, const Offset(0, 600));
-  await tester.pumpAndSettle();
-  await tester.drag(_rideTabScrollable, const Offset(0, 600));
-  await tester.pumpAndSettle();
-}
-
-/// Taps [text], using the first match (this app's frosted-glass surfaces can
-/// briefly keep an outgoing `AnimatedSwitcher` child in the tree alongside
-/// the incoming one, so more than one match can be normal), then genuinely
-/// flushes the real event loop. Several actions in this app (saving or
+/// Taps [text], using the first match, then genuinely flushes the real event loop. Several actions in this app (saving or
 /// discarding a ride, exporting a file) kick off a real `async` chain in a
 /// Bloc handler — e.g. `StreamSubscription.cancel()` — whose continuation
 /// needs an actual event-loop turn to run. `pumpAndSettle` only pumps until
@@ -73,34 +35,8 @@ Future<void> _tapFinder(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-/// As [_tap], but invokes the row's `onTap` callback directly instead of a
-/// geometric hit test. Needed for a tappable `GlassListRow`: the
-/// `liquid_glass_renderer` package's FakeGlass software fallback (used
-/// whenever Impeller isn't available, as in this test environment) can
-/// mis-transform hit-test coordinates for content under a `GlassSurface`,
-/// swallowing a real tap before it ever reaches the row's own
-/// `GestureDetector` — a rendering-only quirk, not a bug in the row itself.
-Future<void> _tapGlassRow(WidgetTester tester, String text) async {
-  final detector = find
-      .ancestor(of: find.text(text).first, matching: find.byType(GestureDetector))
-      .first;
-  tester.widget<GestureDetector>(detector).onTap!();
-  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-  await tester.pumpAndSettle();
-}
-
 /// Invokes the share-preview screen's "Share" button by calling its
 /// [CupertinoButton.onPressed] directly rather than a simulated tap.
-///
-/// The button sits inside an interactive [GlassSurface]'s `LiquidStretch`
-/// press-animation wrapper from the (early-dev) `liquid_glass_renderer`
-/// package. Under the FakeGlass fallback this test environment uses (no
-/// Impeller), that wrapper's hit-test geometry doesn't line up with its
-/// paint position, so a real `tester.tap` on it reliably hits a different
-/// part of the tree. Calling the callback directly still exercises the
-/// real `_onSharePressed` code path (PNG capture + repository call); only
-/// the simulated finger-press mechanics, which are Flutter's own tested
-/// code, are skipped.
 ///
 /// `RenderRepaintBoundary.toImage()` inside that handler is genuinely
 /// asynchronous (it waits on the engine's rasterizer), which Flutter's
@@ -148,12 +84,12 @@ void main() {
   );
 
   Future<void> recordAndSaveARide(WidgetTester tester, FakeRideRepository repo) async {
-    await _scrollRideTabAndTap(tester, 'Start Ride');
+    await _tap(tester, 'Start Ride');
     repo.emitPoint(firstFix);
     await tester.pump(const Duration(milliseconds: 50));
     repo.emitPoint(secondFix);
     await tester.pump(const Duration(milliseconds: 50));
-    await _scrollRideTabAndTap(tester, 'Finish');
+    await _tap(tester, 'Finish');
     await _tap(tester, 'Finish & Save');
   }
 
@@ -164,7 +100,7 @@ void main() {
       await _pumpApp(tester, repo);
 
       // Starts a ride from the Ride tab (cycling is the default activity).
-      await _scrollRideTabAndTap(tester, 'Start Ride');
+      await _tap(tester, 'Start Ride');
       expect(find.text('Pause'), findsWidgets);
 
       // The phone reports two GPS fixes while the rider pedals.
@@ -174,7 +110,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       // Rider taps Finish, then confirms saving the ride.
-      await _scrollRideTabAndTap(tester, 'Finish');
+      await _tap(tester, 'Finish');
       expect(find.text('Finish Ride?'), findsOneWidget);
       await _tap(tester, 'Finish & Save');
 
@@ -190,7 +126,7 @@ void main() {
       expect(find.text('This Week'), findsWidgets);
 
       // Opening the ride shows the Bicycle Ride detail screen.
-      await _tapFinder(tester, find.textContaining('km  •').first);
+      await _tapFinder(tester, find.textContaining('Today, ').first);
       expect(find.text('Bicycle Ride'), findsWidgets);
 
       await repo.dispose();
@@ -204,19 +140,19 @@ void main() {
       await _pumpApp(tester, repo);
 
       // Switches the activity picker to Run/Walk while still idle.
-      await _tap(tester, 'Run / Walk');
-      await _scrollRideTabAndTap(tester, 'Start Run/Walk');
+      await _tap(tester, 'Switch to run or walk');
+      await _tap(tester, 'Start Run/Walk');
 
       repo.emitPoint(firstFix);
       await tester.pump(const Duration(milliseconds: 50));
       repo.emitPoint(secondFix);
       await tester.pump(const Duration(milliseconds: 50));
 
-      await _scrollRideTabAndTap(tester, 'Finish');
+      await _tap(tester, 'Finish');
       await _tap(tester, 'Finish & Save');
 
       await _tap(tester, 'History');
-      await _tapFinder(tester, find.textContaining('km  •').first);
+      await _tapFinder(tester, find.textContaining('Today, ').first);
 
       // The detail screen's title confirms it was saved as Run/Walk, not cycling.
       expect(find.text('Run / Walk'), findsWidgets);
@@ -232,11 +168,11 @@ void main() {
       final repo = FakeRideRepository();
       await _pumpApp(tester, repo);
 
-      await _scrollRideTabAndTap(tester, 'Start Ride');
+      await _tap(tester, 'Start Ride');
       repo.emitPoint(firstFix);
       await tester.pump(const Duration(milliseconds: 50));
 
-      await _scrollRideTabAndTap(tester, 'Finish');
+      await _tap(tester, 'Finish');
       await _tap(tester, 'Discard');
 
       await _tap(tester, 'History');
@@ -252,9 +188,16 @@ void main() {
       final repo = FakeRideRepository();
       await _pumpApp(tester, repo);
 
+      await _tap(tester, 'Start Ride');
       expect(find.bySemanticsLabel(RegExp(r'Distance: 0\.00 km')), findsWidgets);
 
+      // Units live in Settings; the ride in progress follows the change. The
+      // tabs are hidden while recording and come back on pause.
+      expect(find.text('Settings'), findsNothing);
+      await _tap(tester, 'Pause');
+      await _tap(tester, 'Settings');
       await _tap(tester, 'mi');
+      await _tap(tester, 'Ride');
 
       expect(find.bySemanticsLabel(RegExp(r'Distance: 0\.00 mi')), findsWidgets);
 
@@ -271,7 +214,7 @@ void main() {
       await recordAndSaveARide(tester, repo);
 
       await _tap(tester, 'History');
-      await _tapFinder(tester, find.textContaining('km  •').first);
+      await _tapFinder(tester, find.textContaining('Today, ').first);
 
       await _tapFinder(tester, find.byIcon(CupertinoIcons.share).first);
       expect(find.text('GPX (route only)'), findsWidgets);
@@ -301,7 +244,7 @@ void main() {
       await recordAndSaveARide(tester, repo);
 
       await _tap(tester, 'History');
-      await _tapFinder(tester, find.textContaining('km  •').first);
+      await _tapFinder(tester, find.textContaining('Today, ').first);
 
       await _tapFinder(tester, find.byIcon(CupertinoIcons.share).first);
       await _tap(tester, 'Share Card (social media)');
@@ -362,7 +305,7 @@ void main() {
       await recordAndSaveARide(tester, repo);
 
       await _tap(tester, 'History');
-      await _tapFinder(tester, find.textContaining('km  •').first);
+      await _tapFinder(tester, find.textContaining('Today, ').first);
 
       await _tapFinder(tester, find.byIcon(CupertinoIcons.delete).first);
       expect(find.text('Delete Ride?'), findsWidgets);
@@ -381,13 +324,11 @@ void main() {
       final repo = FakeRideRepository()..simulateLocationDenied = true;
       await _pumpApp(tester, repo);
 
-      await _scrollRideTabAndTap(tester, 'Start Ride');
+      await _tap(tester, 'Start Ride');
 
       // Recording never actually starts.
       expect(find.text('Start Ride'), findsWidgets);
       expect(find.text('Pause'), findsNothing);
-
-      await _scrollRideTabToTop(tester);
 
       // An actionable error is shown instead, at the top of the Ride tab.
       expect(
@@ -411,7 +352,9 @@ void main() {
       await _tap(tester, 'Settings');
 
       expect(find.text('75 kg'), findsWidgets);
-      await _tapGlassRow(tester, 'Weight');
+      await tester.ensureVisible(find.text('Weight'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Weight');
 
       await tester.enterText(find.byType(CupertinoTextField).first, '82');
       await _tap(tester, 'Save');

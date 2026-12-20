@@ -4,9 +4,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/utils/ride_math.dart';
 import '../bloc/ride/ride_bloc.dart';
 import '../bloc/ride/ride_state.dart';
-import 'glass_surface.dart';
+import '../theme/app_colors.dart';
 
-/// Compact Dynamic Island-style Liquid Glass pill shown when a ride is active.
+/// Solid yellow banner shown when a ride is active; returns to the Ride tab.
 class LiveActivityPill extends StatelessWidget {
   const LiveActivityPill({super.key, required this.onTap});
 
@@ -37,10 +37,6 @@ class LiveActivityPill extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final isPaused = data.status == RideStatus.paused;
-        final dotColor = CupertinoDynamicColor.resolve(
-          isPaused ? CupertinoColors.systemOrange : CupertinoColors.systemGreen,
-          context,
-        );
         final dur = RideUnits.formatDuration(data.duration);
         final spd = RideUnits.speedValue(data.speedMps, isMetric: data.isMetric);
         final spdUnit = RideUnits.speedUnit(isMetric: data.isMetric);
@@ -54,32 +50,42 @@ class LiveActivityPill extends StatelessWidget {
           excludeSemantics: true,
           child: GestureDetector(
             onTap: onTap,
-            child: GlassSurface(
-              borderRadius: 999,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 52),
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.accent(context),
+                borderRadius: BorderRadius.circular(6),
+              ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+                  Icon(
+                    isPaused
+                        ? CupertinoIcons.pause_fill
+                        : CupertinoIcons.smallcircle_fill_circle_fill,
+                    size: 16,
+                    color: AppColors.onAccent,
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '$statusText  •  $dur  •  $spd $spdUnit',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: CupertinoColors.label.resolveFrom(context),
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '$statusText  •  $dur  •  $spd $spdUnit',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.onAccent,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Icon(
+                  const Icon(
                     CupertinoIcons.chevron_right,
-                    size: 14,
-                    color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                    size: 16,
+                    color: AppColors.onAccent,
                   ),
                 ],
               ),

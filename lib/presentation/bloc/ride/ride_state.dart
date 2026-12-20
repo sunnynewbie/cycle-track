@@ -34,6 +34,8 @@ class RideState extends Equatable {
     this.activityType = ActivityType.cycling,
     this.autoPauseEnabled = true,
     this.isAutoPaused = false,
+    this.announceDistance = true,
+    this.announceEvents = true,
   });
 
   final RideStatus status;
@@ -82,6 +84,11 @@ class RideState extends Equatable {
   /// they tapped Pause). GPS keeps running so movement can resume the ride.
   final bool isAutoPaused;
 
+  /// Rider's settings: read each completed km/mile aloud, and read start,
+  /// pause, resume and finish aloud.
+  final bool announceDistance;
+  final bool announceEvents;
+
   double get avgSpeedMps {
     final secs = elapsedDuration.inMilliseconds / 1000.0;
     if (secs <= 0) return 0.0;
@@ -126,6 +133,8 @@ class RideState extends Equatable {
     ActivityType? activityType,
     bool? autoPauseEnabled,
     bool? isAutoPaused,
+    bool? announceDistance,
+    bool? announceEvents,
   }) {
     return RideState(
       status: status ?? this.status,
@@ -157,6 +166,8 @@ class RideState extends Equatable {
       activityType: activityType ?? this.activityType,
       autoPauseEnabled: autoPauseEnabled ?? this.autoPauseEnabled,
       isAutoPaused: isAutoPaused ?? this.isAutoPaused,
+      announceDistance: announceDistance ?? this.announceDistance,
+      announceEvents: announceEvents ?? this.announceEvents,
     );
   }
 
@@ -187,5 +198,7 @@ class RideState extends Equatable {
         activityType,
         autoPauseEnabled,
         isAutoPaused,
+        announceDistance,
+        announceEvents,
       ];
 }

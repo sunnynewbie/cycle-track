@@ -4,29 +4,46 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/utils/ride_math.dart';
+import '../../core/utils/ride_stats.dart';
 import '../../domain/entities/activity_type.dart';
 import '../../domain/entities/ride.dart';
+import '../bloc/history/history_bloc.dart';
+import '../bloc/history/history_state.dart';
 import '../bloc/ride/ride_bloc.dart';
 import '../bloc/ride/ride_event.dart';
 import '../bloc/ride/ride_state.dart';
 import '../theme/app_colors.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_card.dart';
 import '../widgets/app_text.dart';
 import '../widgets/effort_timeline.dart';
-import '../widgets/glass_surface.dart';
+import '../widgets/road.dart';
 import '../widgets/route_canvas.dart';
-import '../widgets/stat_tile.dart';
+import '../widgets/screen_header.dart';
+import '../widgets/stat_row.dart';
 
-class LiveRideScreen extends StatelessWidget {
+/// The Ride tab. Before a ride it draws this week as a road that ends at the
+/// Start button; during one, only speed, distance and time, with everything
+/// else one tap away. The buttons stay pinned at the bottom in every state.
+class LiveRideScreen extends StatefulWidget {
   const LiveRideScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final navGlassColor = AppColors.navGlass(context);
+  State<LiveRideScreen> createState() => _LiveRideScreenState();
+}
 
+class _LiveRideScreenState extends State<LiveRideScreen> {
+  bool _showAllStats = false;
+
+  @override
+  Widget build(BuildContext context) {
     return BlocListener<RideBloc, RideState>(
       listenWhen: (prev, curr) =>
           prev.status != curr.status || prev.isAutoPaused != curr.isAutoPaused,
       listener: (context, state) {
+        if (state.status == RideStatus.idle && _showAllStats) {
+          setState(() => _showAllStats = false);
+        }
         final message = switch (state.status) {
           RideStatus.recording => 'Ride recording started',
           RideStatus.paused =>
@@ -39,313 +56,591 @@ class LiveRideScreen extends StatelessWidget {
           TextDirection.ltr,
         );
       },
-      child: BlocSelector<RideBloc, RideState, bool>(
-        selector: (state) => state.isFullScreen,
-        builder: (context, isFullScreen) {
-          if (isFullScreen) {
-            return _FullScreenCockpit(onFinish: () => _confirmFinish(context));
-          }
-          return CupertinoPageScaffold(
-            backgroundColor: CupertinoColors.transparent,
-            child: GlassAmbientBackground(
-              child: CustomScrollView(
-                slivers: [
-                  CupertinoSliverNavigationBar(
-                    backgroundColor: navGlassColor,
-                    border: null,
-                    largeTitle: const Text('Ride'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        BlocSelector<RideBloc, RideState, bool>(
-                          selector: (state) => state.isMetric,
-                          builder: (context, isMetric) => _UnitTogglePill(
-                            isMetric: isMetric,
-                            onToggle: () {
-                              HapticFeedback.selectionClick();
-                              context.read<RideBloc>().add(const RideUnitsToggled());
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Semantics(
-                          label: 'Enter full screen GPS mode',
-                          button: true,
-                          child: GlassSurface(
-                            borderRadius: 999,
-                            interactive: true,
-                            child: CupertinoButton(
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size(34, 34),
-                              onPressed: () {
-                                HapticFeedback.selectionClick();
-                                context.read<RideBloc>().add(const RideFullScreenToggled());
-                              },
-                              child: const Icon(CupertinoIcons.fullscreen, size: 17),
+      child: PopScope(
+        // Back leaves the stats first, not the app.
+        canPop: !_showAllStats,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) setState(() => _showAllStats = false);
+        },
+        child: CupertinoPageScaffold(
+          resizeToAvoidBottomInset: false,
+          child: BlocSelector<RideBloc, RideState, bool>(
+            selector: (state) => state.status == RideStatus.idle,
+            builder: (context, isIdle) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _ErrorBanner(),
+                Expanded(
+                  child: isIdle
+                      ? const _ReadyBody()
+                      : _showAllStats
+                          ? const _AllStatsBody()
+                          : _RecordingBody(
+                              onShowAll: () => setState(() => _showAllStats = true),
                             ),
-                          ),
+                ),
+                const _RideControls(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Idle: this week's road, running down to the Start button.
+class _ReadyBody extends StatelessWidget {
+  const _ReadyBody();
+
+  @override
+  Widget build(BuildContext context) {
+    final isMetric = context.select<RideBloc, bool>((bloc) => bloc.state.isMetric);
+    return BlocBuilder<HistoryBloc, HistoryState>(
+      builder: (context, history) => LayoutBuilder(
+        builder: (context, viewport) => SingleChildScrollView(
+          padding: EdgeInsets.zero,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: viewport.maxHeight),
+            child: IntrinsicHeight(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _WeekSummary(rides: history.rides, isMetric: isMetric),
                         ),
+                        const RoadStrip(),
                       ],
                     ),
                   ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
-                    BlocSelector<RideBloc, RideState, String?>(
-                      selector: (state) => state.errorMessage,
-                      builder: (context, error) {
-                        if (error == null) return const SizedBox.shrink();
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _ErrorBanner(
-                            message: error,
-                            onOpenSettings: () => context
-                                .read<RideBloc>()
-                                .add(const RideOpenSettingsRequested()),
-                            onDismiss: () =>
-                                context.read<RideBloc>().add(const RideErrorCleared()),
-                          ),
-                        );
-                      },
-                    ),
-                    BlocSelector<RideBloc, RideState, ({RideStatus status, ActivityType activityType})>(
-                      selector: (state) => (status: state.status, activityType: state.activityType),
-                      builder: (context, data) {
-                        if (data.status != RideStatus.idle) return const SizedBox.shrink();
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _ActivityTypePicker(
-                            selected: data.activityType,
-                            onSelect: (type) {
-                              HapticFeedback.selectionClick();
-                              context.read<RideBloc>().add(RideActivityTypeChanged(type));
-                            },
-                          ),
-                        );
-                      },
-                    ),
-                    BlocSelector<
-                      RideBloc,
-                      RideState,
-                      ({
-                        RideStatus status,
-                        double speedMps,
-                        double? accuracy,
-                        bool isMetric,
-                        bool isWeakSignal,
-                        bool isAutoPaused,
-                      })
-                    >(
-                      selector: (state) => (
-                        status: state.status,
-                        speedMps: state.currentSpeedMps,
-                        accuracy: state.lastAccuracyMeters,
-                        isMetric: state.isMetric,
-                        isWeakSignal: state.isWeakSignal,
-                        isAutoPaused: state.isAutoPaused,
-                      ),
-                      builder: (context, data) => _SpeedHeroCard(
-                        status: data.status,
-                        speedMps: data.speedMps,
-                        accuracyMeters: data.accuracy,
-                        isMetric: data.isMetric,
-                        isWeakSignal: data.isWeakSignal,
-                        isAutoPaused: data.isAutoPaused,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: BlocSelector<
-                            RideBloc,
-                            RideState,
-                            ({double distanceMeters, bool isMetric})
-                          >(
-                            selector: (state) => (
-                              distanceMeters: state.distanceMeters,
-                              isMetric: state.isMetric,
-                            ),
-                            builder: (context, data) => StatTile(
-                              icon: CupertinoIcons.map_pin_ellipse,
-                              iconColor: CupertinoColors.systemBlue,
-                              label: 'Distance',
-                              value: RideUnits.distanceValue(
-                                data.distanceMeters,
-                                isMetric: data.isMetric,
-                              ),
-                              unit: RideUnits.distanceUnit(isMetric: data.isMetric),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: BlocSelector<RideBloc, RideState, Duration>(
-                            selector: (state) => state.elapsedDuration,
-                            builder: (context, duration) => StatTile(
-                              icon: CupertinoIcons.timer,
-                              iconColor: CupertinoColors.systemIndigo,
-                              label: 'Duration',
-                              value: RideUnits.formatDuration(duration),
-                              unit: '',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: BlocSelector<
-                            RideBloc,
-                            RideState,
-                            ({double avgSpeedMps, double movingAvgSpeedMps, bool isMetric})
-                          >(
-                            selector: (state) => (
-                              avgSpeedMps: state.avgSpeedMps,
-                              movingAvgSpeedMps: state.movingAvgSpeedMps,
-                              isMetric: state.isMetric,
-                            ),
-                            builder: (context, data) => StatTile(
-                              icon: CupertinoIcons.speedometer,
-                              iconColor: CupertinoColors.systemOrange,
-                              label: 'Avg Speed',
-                              value: RideUnits.speedValue(
-                                data.avgSpeedMps,
-                                isMetric: data.isMetric,
-                              ),
-                              unit: RideUnits.speedUnit(isMetric: data.isMetric),
-                              secondaryLine:
-                                  'Moving: ${RideUnits.speedValue(data.movingAvgSpeedMps, isMetric: data.isMetric)} ${RideUnits.speedUnit(isMetric: data.isMetric)}',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: BlocSelector<
-                            RideBloc,
-                            RideState,
-                            ({
-                              double elevationGainMeters,
-                              double elevationLossMeters,
-                              bool isMetric,
-                            })
-                          >(
-                            selector: (state) => (
-                              elevationGainMeters: state.elevationGainMeters,
-                              elevationLossMeters: state.elevationLossMeters,
-                              isMetric: state.isMetric,
-                            ),
-                            builder: (context, data) => StatTile(
-                              icon: CupertinoIcons.arrow_up_right,
-                              iconColor: CupertinoColors.systemGreen,
-                              label: 'Elev Gain',
-                              value: RideUnits.elevationValue(
-                                data.elevationGainMeters,
-                                isMetric: data.isMetric,
-                              ),
-                              unit: RideUnits.elevationUnit(isMetric: data.isMetric),
-                              secondaryLine:
-                                  '↓ ${RideUnits.elevationValue(data.elevationLossMeters, isMetric: data.isMetric)} ${RideUnits.elevationUnit(isMetric: data.isMetric)}',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: BlocSelector<RideBloc, RideState, double>(
-                        selector: (state) => state.caloriesKcal,
-                        builder: (context, kcal) => StatTile(
-                          icon: CupertinoIcons.flame_fill,
-                          iconColor: CupertinoColors.systemRed,
-                          label: 'Calories',
-                          value: kcal.round().toString(),
-                          unit: 'kcal',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    BlocSelector<RideBloc, RideState, List<TrackPoint>>(
-                      selector: (state) => state.points,
-                      builder: (context, points) => RouteCanvas(points: points),
-                    ),
-                    const SizedBox(height: 14),
-                    BlocSelector<
-                      RideBloc,
-                      RideState,
-                      ({
-                        List<TrackPoint> points,
-                        double riderWeightKg,
-                        ActivityType activityType,
-                      })
-                    >(
-                      selector: (state) => (
-                        points: state.points,
-                        riderWeightKg: state.riderWeightKg,
-                        activityType: state.activityType,
-                      ),
-                      builder: (context, data) => EffortTimeline(
-                        points: data.points,
-                        riderWeightKg: data.riderWeightKg,
-                        activityType: data.activityType,
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    BlocSelector<RideBloc, RideState, ({RideStatus status, ActivityType activityType})>(
-                      selector: (state) => (status: state.status, activityType: state.activityType),
-                      builder: (context, data) {
-                        final reduceMotion = MediaQuery.disableAnimationsOf(context);
-                        return AnimatedSwitcher(
-                          duration: reduceMotion
-                              ? Duration.zero
-                              : const Duration(milliseconds: 260),
-                          switchInCurve: Curves.easeOutBack,
-                          switchOutCurve: Curves.easeIn,
-                          transitionBuilder: (child, anim) => ScaleTransition(
-                            scale: Tween<double>(begin: 0.92, end: 1.0).animate(anim),
-                            child: child,
-                          ),
-                          child: KeyedSubtree(
-                            key: ValueKey(data.status),
-                            child: _RideControls(
-                              status: data.status,
-                              activityType: data.activityType,
-                              onStart: () {
-                                HapticFeedback.mediumImpact();
-                                context.read<RideBloc>().add(const RideStarted());
-                              },
-                              onPause: () {
-                                HapticFeedback.lightImpact();
-                                context.read<RideBloc>().add(const RidePaused());
-                              },
-                              onResume: () {
-                                HapticFeedback.mediumImpact();
-                                context.read<RideBloc>().add(const RideResumed());
-                              },
-                              onFinish: () => _confirmFinish(context),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ]),
-                ),
+                  Expanded(
+                    child: WeekRoad(days: weekDays(history.rides), isMetric: isMetric),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
-      );
-        },
       ),
+    );
+  }
+}
+
+class _WeekSummary extends StatelessWidget {
+  const _WeekSummary({required this.rides, required this.isMetric});
+
+  final List<Ride> rides;
+  final bool isMetric;
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = computeRideStats(rides);
+    final distance =
+        RideUnits.distanceValue(stats.weekDistanceMeters, isMetric: isMetric);
+    final unit = RideUnits.distanceUnit(isMetric: isMetric);
+    final duration = RideUnits.formatDuration(stats.weekDuration);
+    final days = stats.currentStreakDays;
+    final streak = days == 1 ? '1 day' : '$days days';
+
+    return Semantics(
+      label: 'This week: $distance $unit, $duration. Current streak: $streak.',
+      header: true,
+      excludeSemantics: true,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 18, 0, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const AppText('Your road this week', role: AppTextRole.heading),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  AppText(distance, role: AppTextRole.weekValue),
+                  const SizedBox(width: 8),
+                  AppText(unit, role: AppTextRole.heroUnit),
+                ],
+              ),
+            ),
+            AppText(
+              days > 0 ? '$duration riding, $streak in a row' : '$duration riding',
+              role: AppTextRole.statLabel,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Recording or paused: three big numbers beside the current kilometer.
+class _RecordingBody extends StatelessWidget {
+  const _RecordingBody({required this.onShowAll});
+
+  final VoidCallback onShowAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: 150,
+          child: BlocSelector<RideBloc, RideState, ({double meters, bool isMetric})>(
+            selector: (state) => (meters: state.distanceMeters, isMetric: state.isMetric),
+            builder: (context, data) =>
+                KilometerRoad(meters: data.meters, isMetric: data.isMetric),
+          ),
+        ),
+        Positioned.fill(
+          child: LayoutBuilder(
+            builder: (context, viewport) => SingleChildScrollView(
+              padding: EdgeInsets.zero,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: viewport.maxHeight),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(100, top + 14, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        // Clear of the next kilometer's stone.
+                        padding: EdgeInsets.only(left: 44),
+                        child: _StatusLine(),
+                      ),
+                      SizedBox(height: viewport.maxWidth > 560 ? 8 : 36),
+                      if (viewport.maxWidth > 560)
+                        // Landscape: side by side, so nothing needs scrolling.
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Expanded(
+                              child: Padding(
+                                // Beside the stone rather than under it.
+                                padding: EdgeInsets.only(left: 52),
+                                child: _SpeedHero(),
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+                            Expanded(child: _DistanceAndTime(onShowAll: onShowAll)),
+                          ],
+                        )
+                      else ...[
+                        const _SpeedHero(),
+                        const SizedBox(height: 26),
+                        _DistanceAndTime(onShowAll: onShowAll),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DistanceAndTime extends StatelessWidget {
+  const _DistanceAndTime({required this.onShowAll});
+
+  final VoidCallback onShowAll;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        BlocSelector<RideBloc, RideState, ({double meters, bool isMetric})>(
+          selector: (state) => (meters: state.distanceMeters, isMetric: state.isMetric),
+          builder: (context, data) => _BigStat(
+            label: 'Distance',
+            value: RideUnits.distanceValue(data.meters, isMetric: data.isMetric),
+            unit: RideUnits.distanceUnit(isMetric: data.isMetric),
+          ),
+        ),
+        const SizedBox(height: 18),
+        BlocSelector<RideBloc, RideState, Duration>(
+          selector: (state) => state.elapsedDuration,
+          builder: (context, duration) => _BigStat(
+            label: 'Time',
+            value: RideUnits.formatDuration(duration),
+          ),
+        ),
+        const SizedBox(height: 10),
+        AppTextLink(label: 'Show all stats', onPressed: onShowAll),
+      ],
+    );
+  }
+}
+
+/// "Recording" or "Paused", with GPS quality underneath.
+class _StatusLine extends StatelessWidget {
+  const _StatusLine();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocSelector<
+      RideBloc,
+      RideState,
+      ({RideStatus status, bool isAutoPaused, bool isWeakSignal, double? accuracy})
+    >(
+      selector: (state) => (
+        status: state.status,
+        isAutoPaused: state.isAutoPaused,
+        isWeakSignal: state.isWeakSignal,
+        accuracy: state.lastAccuracyMeters,
+      ),
+      builder: (context, data) => SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            AppText(
+              switch (data.status) {
+                RideStatus.idle => '',
+                RideStatus.recording => 'Recording',
+                RideStatus.paused => data.isAutoPaused ? 'Auto-paused' : 'Paused',
+              },
+              role: AppTextRole.heading,
+            ),
+            _SignalLine(isWeak: data.isWeakSignal, accuracy: data.accuracy),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SignalLine extends StatelessWidget {
+  const _SignalLine({required this.isWeak, required this.accuracy});
+
+  final bool isWeak;
+  final double? accuracy;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isWeak ? AppColors.warning(context) : AppColors.secondaryLabel(context);
+    final text = isWeak
+        ? 'Weak GPS signal'
+        : accuracy != null
+            ? 'GPS ±${accuracy!.round()} m'
+            : 'Waiting for GPS';
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          isWeak
+              ? CupertinoIcons.exclamationmark_triangle_fill
+              : CupertinoIcons.location_fill,
+          size: 13,
+          color: color,
+        ),
+        const SizedBox(width: 5),
+        Flexible(
+          child: AppText(
+            text,
+            role: AppTextRole.caption,
+            color: color,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SpeedHero extends StatelessWidget {
+  const _SpeedHero();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocSelector<
+      RideBloc,
+      RideState,
+      ({
+        RideStatus status,
+        double speedMps,
+        bool isMetric,
+        bool isWeakSignal,
+        bool isAutoPaused,
+      })
+    >(
+      selector: (state) => (
+        status: state.status,
+        speedMps: state.currentSpeedMps,
+        isMetric: state.isMetric,
+        isWeakSignal: state.isWeakSignal,
+        isAutoPaused: state.isAutoPaused,
+      ),
+      builder: (context, data) {
+        final status = switch (data.status) {
+          RideStatus.idle => 'Ready',
+          RideStatus.recording => 'Recording',
+          RideStatus.paused => data.isAutoPaused ? 'Auto-paused' : 'Paused',
+        };
+        final speed = RideUnits.speedValue(data.speedMps, isMetric: data.isMetric);
+        final unit = RideUnits.speedUnit(isMetric: data.isMetric);
+
+        return Semantics(
+          label: 'Status: $status. Current speed: $speed $unit'
+              '${data.isWeakSignal ? '. Weak GPS signal' : ''}',
+          excludeSemantics: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: AppText(
+                  speed,
+                  role: AppTextRole.heroValue,
+                  // A paused ride reads as "on hold" at a glance.
+                  color: data.status == RideStatus.paused
+                      ? AppColors.secondaryLabel(context)
+                      : null,
+                ),
+              ),
+              AppText(unit, role: AppTextRole.heroUnit),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _BigStat extends StatelessWidget {
+  const _BigStat({required this.label, required this.value, this.unit = ''});
+
+  final String label;
+  final String value;
+  final String unit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: unit.isEmpty ? '$label: $value' : '$label: $value $unit',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppText(label, role: AppTextRole.statLabel),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                AppText(value, role: AppTextRole.bigValue),
+                if (unit.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  AppText(unit, role: AppTextRole.heroUnit),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Everything the main recording view leaves out, still updating live.
+class _AllStatsBody extends StatelessWidget {
+  const _AllStatsBody();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        const ScreenHeader(title: 'All stats', showBack: true),
+        Expanded(
+          child: BlocBuilder<RideBloc, RideState>(
+            builder: (context, state) {
+              final isMetric = state.isMetric;
+              String speed(double mps) => RideUnits.speedValue(mps, isMetric: isMetric);
+              String height(double m) => RideUnits.elevationValue(m, isMetric: isMetric);
+              final speedUnit = RideUnits.speedUnit(isMetric: isMetric);
+              final heightUnit = RideUnits.elevationUnit(isMetric: isMetric);
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  StatRow(
+                    label: 'Distance',
+                    value: RideUnits.distanceValue(
+                      state.distanceMeters,
+                      isMetric: isMetric,
+                    ),
+                    unit: RideUnits.distanceUnit(isMetric: isMetric),
+                  ),
+                  StatRow(
+                    label: 'Time',
+                    value: RideUnits.formatDuration(state.elapsedDuration),
+                  ),
+                  StatRow(
+                    label: 'Average speed',
+                    value: speed(state.avgSpeedMps),
+                    unit: speedUnit,
+                  ),
+                  StatRow(
+                    label: 'Moving average',
+                    value: speed(state.movingAvgSpeedMps),
+                    unit: speedUnit,
+                  ),
+                  StatRow(
+                    label: 'Max speed',
+                    value: speed(state.maxSpeedMps),
+                    unit: speedUnit,
+                  ),
+                  StatRow(
+                    label: 'Climbed',
+                    value: height(state.elevationGainMeters),
+                    unit: heightUnit,
+                  ),
+                  StatRow(
+                    label: 'Descended',
+                    value: height(state.elevationLossMeters),
+                    unit: heightUnit,
+                  ),
+                  StatRow(
+                    label: 'Calories',
+                    value: '${state.caloriesKcal.round()}',
+                    unit: 'kcal',
+                  ),
+                  const SizedBox(height: 20),
+                  RouteCanvas(points: state.points, height: 200),
+                  const SizedBox(height: 12),
+                  EffortTimeline(
+                    points: state.points,
+                    riderWeightKg: state.riderWeightKg,
+                    activityType: state.activityType,
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RideControls extends StatelessWidget {
+  const _RideControls();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocSelector<
+      RideBloc,
+      RideState,
+      ({RideStatus status, ActivityType activityType, bool isFullScreen})
+    >(
+      selector: (state) => (
+        status: state.status,
+        activityType: state.activityType,
+        isFullScreen: state.isFullScreen,
+      ),
+      builder: (context, data) {
+        final bloc = context.read<RideBloc>();
+        final isIdle = data.status == RideStatus.idle;
+        final isRecording = data.status == RideStatus.recording;
+        final isCycling = data.activityType == ActivityType.cycling;
+
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            border: isIdle
+                ? null
+                : Border(top: BorderSide(color: AppColors.separator(context))),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              // Idle: no gap above, so the road runs straight into Start.
+              padding: EdgeInsets.fromLTRB(16, isIdle ? 0 : 16, 16, isIdle ? 4 : 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isIdle) ...[
+                    AppButton(
+                      label: isCycling ? 'Start Ride' : 'Start Run/Walk',
+                      onPressed: () {
+                        HapticFeedback.mediumImpact();
+                        bloc.add(const RideStarted());
+                      },
+                    ),
+                    AppTextLink(
+                      label: isCycling ? 'Switch to run or walk' : 'Switch to bicycle ride',
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        bloc.add(
+                          RideActivityTypeChanged(
+                            isCycling ? ActivityType.runWalk : ActivityType.cycling,
+                          ),
+                        );
+                      },
+                    ),
+                  ] else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AppButton(
+                            label: isRecording ? 'Pause' : 'Resume',
+                            onPressed: () {
+                              if (isRecording) {
+                                HapticFeedback.lightImpact();
+                                bloc.add(const RidePaused());
+                              } else {
+                                HapticFeedback.mediumImpact();
+                                bloc.add(const RideResumed());
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: AppButton(
+                            label: 'Finish',
+                            kind: AppButtonKind.danger,
+                            onPressed: () => _confirmFinish(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (data.isFullScreen)
+                    AppTextLink(
+                      label: 'Exit full screen',
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        bloc.add(const RideFullScreenToggled());
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
   Future<void> _confirmFinish(BuildContext context) async {
     HapticFeedback.lightImpact();
+    final bloc = context.read<RideBloc>();
     final choice = await showCupertinoDialog<String>(
       context: context,
       builder: (ctx) => CupertinoAlertDialog(
@@ -371,534 +666,86 @@ class LiveRideScreen extends StatelessWidget {
     );
     if (!context.mounted) return;
     if (choice == 'save') {
-      context.read<RideBloc>().add(const RideStopped());
+      bloc.add(const RideStopped());
     } else if (choice == 'discard') {
-      context.read<RideBloc>().add(const RideDiscarded());
+      bloc.add(const RideDiscarded());
     }
   }
 }
 
-class _SpeedHeroCard extends StatelessWidget {
-  const _SpeedHeroCard({
-    required this.status,
-    required this.speedMps,
-    required this.accuracyMeters,
-    required this.isMetric,
-    this.isWeakSignal = false,
-    this.isAutoPaused = false,
-  });
-
-  final RideStatus status;
-  final double speedMps;
-  final double? accuracyMeters;
-  final bool isMetric;
-  final bool isWeakSignal;
-  final bool isAutoPaused;
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner();
 
   @override
   Widget build(BuildContext context) {
-    final secondaryColor = AppColors.secondaryLabel(context);
-    final warnColor = AppColors.warning(context);
-
-    final (statusLabel, statusColor) = switch (status) {
-      RideStatus.idle => ('Ready', CupertinoColors.systemGrey),
-      RideStatus.recording => ('Recording', CupertinoColors.systemGreen),
-      RideStatus.paused => (
-          isAutoPaused ? 'Auto-paused' : 'Paused',
-          CupertinoColors.systemOrange,
-        ),
-    };
-
-    final speedStr = RideUnits.speedValue(speedMps, isMetric: isMetric);
-    final unitStr = RideUnits.speedUnit(isMetric: isMetric);
-    final accuracyLabel = isWeakSignal
-        ? 'Weak GPS signal'
-        : accuracyMeters != null
-            ? 'GPS ±${accuracyMeters!.round()} m'
-            : null;
-
-    return Semantics(
-      label: 'Status: $statusLabel. Current speed: $speedStr $unitStr'
-          '${isWeakSignal ? '. Weak GPS signal' : ''}',
-      excludeSemantics: true,
-      child: GlassSurface(
-        borderRadius: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
-        child: Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return BlocSelector<RideBloc, RideState, String?>(
+      selector: (state) => state.errorMessage,
+      builder: (context, message) {
+        if (message == null) return const SizedBox.shrink();
+        final bloc = context.read<RideBloc>();
+        final red = AppColors.danger(context);
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.paddingOf(context).top + 8,
+            16,
+            0,
+          ),
+          child: AppCard(
+            padding: const EdgeInsets.fromLTRB(14, 10, 4, 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _StatusPill(label: statusLabel, color: statusColor),
-                if (accuracyLabel != null)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    CupertinoIcons.exclamationmark_triangle_fill,
+                    color: red,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (isWeakSignal) ...[
-                        Icon(
-                          CupertinoIcons.exclamationmark_triangle_fill,
-                          size: 12,
-                          color: warnColor,
-                        ),
-                        const SizedBox(width: 4),
-                      ],
-                      Text(
-                        accuracyLabel,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isWeakSignal ? warnColor : secondaryColor,
-                          fontWeight: isWeakSignal ? FontWeight.w600 : FontWeight.w400,
+                      AppText(
+                        message,
+                        role: AppTextRole.body,
+                        color: AppColors.label(context),
+                      ),
+                      CupertinoButton(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(48, 44),
+                        onPressed: () => bloc.add(const RideOpenSettingsRequested()),
+                        child: AppText(
+                          'Open Settings',
+                          role: AppTextRole.pill,
+                          color: AppColors.accentText(context),
                         ),
                       ),
                     ],
                   ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: AppText(speedStr, role: AppTextRole.heroValue),
-            ),
-            AppText(unitStr, role: AppTextRole.heroUnit),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final resolved = CupertinoDynamicColor.resolve(color, context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: resolved.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: resolved.withValues(alpha: 0.30), width: 0.8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: resolved, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          AppText(label, role: AppTextRole.pill, color: resolved),
-        ],
-      ),
-    );
-  }
-}
-
-class _RideControls extends StatelessWidget {
-  const _RideControls({
-    required this.status,
-    required this.activityType,
-    required this.onStart,
-    required this.onPause,
-    required this.onResume,
-    required this.onFinish,
-  });
-
-  final RideStatus status;
-  final ActivityType activityType;
-  final VoidCallback onStart;
-  final VoidCallback onPause;
-  final VoidCallback onResume;
-  final VoidCallback onFinish;
-
-  @override
-  Widget build(BuildContext context) {
-    if (status == RideStatus.idle) {
-      final label = activityType == ActivityType.cycling ? 'Start Ride' : 'Start Run/Walk';
-      return _GlassActionButton(
-        label: label,
-        tint: CupertinoColors.systemBlue,
-        onPressed: onStart,
-      );
-    }
-
-    return Row(
-      children: [
-        Expanded(
-          child: _GlassActionButton(
-            label: status == RideStatus.recording ? 'Pause' : 'Resume',
-            tint: status == RideStatus.recording
-                ? CupertinoColors.systemOrange
-                : CupertinoColors.systemGreen,
-            onPressed: status == RideStatus.recording ? onPause : onResume,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _GlassActionButton(
-            label: 'Finish',
-            tint: CupertinoColors.systemRed,
-            onPressed: onFinish,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _GlassActionButton extends StatelessWidget {
-  const _GlassActionButton({
-    required this.label,
-    required this.tint,
-    required this.onPressed,
-  });
-
-  final String label;
-  final Color tint;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final resolvedTint = CupertinoDynamicColor.resolve(tint, context);
-    final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-    return SizedBox(
-      width: double.infinity,
-      child: GlassSurface(
-        borderRadius: 999,
-        fillColor: resolvedTint.withValues(alpha: isDark ? 0.55 : 0.42),
-        interactive: true,
-        child: CupertinoButton(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          borderRadius: BorderRadius.circular(999),
-          onPressed: onPressed,
-          // Forces the glass pill (which auto-sizes to this child's own
-          // footprint for the squash-and-stretch effect) to claim the full
-          // width given to the button, instead of shrink-wrapping to the
-          // label text — otherwise "Pause"/"Resume" and "Finish" render as
-          // mismatched, narrower pills instead of evenly filling their row.
-          child: SizedBox(
-            width: double.infinity,
-            child: Center(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  color: CupertinoColors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
                 ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _UnitTogglePill extends StatelessWidget {
-  const _UnitTogglePill({required this.isMetric, required this.onToggle});
-
-  final bool isMetric;
-  final VoidCallback onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: 'Distance and speed units, currently ${isMetric ? "kilometers" : "miles"}',
-      child: GlassSurface(
-        borderRadius: 999,
-        padding: const EdgeInsets.all(3),
-        interactive: true,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GlassSegment(
-              label: 'km',
-              selected: isMetric,
-              onTap: () {
-                if (!isMetric) onToggle();
-              },
-            ),
-            GlassSegment(
-              label: 'mi',
-              selected: !isMetric,
-              onTap: () {
-                if (isMetric) onToggle();
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ActivityTypePicker extends StatelessWidget {
-  const _ActivityTypePicker({required this.selected, required this.onSelect});
-
-  final ActivityType selected;
-  final ValueChanged<ActivityType> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: 'Activity type, currently ${selected.label}',
-      child: GlassSurface(
-        borderRadius: 999,
-        padding: const EdgeInsets.all(3),
-        interactive: true,
-        child: Row(
-          children: [
-            Expanded(
-              child: GlassSegment(
-                label: ActivityType.cycling.label,
-                icon: CupertinoIcons.speedometer,
-                selected: selected == ActivityType.cycling,
-                onTap: () => onSelect(ActivityType.cycling),
-              ),
-            ),
-            Expanded(
-              child: GlassSegment(
-                label: ActivityType.runWalk.label,
-                icon: CupertinoIcons.person_alt,
-                selected: selected == ActivityType.runWalk,
-                onTap: () => onSelect(ActivityType.runWalk),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FullScreenCockpit extends StatelessWidget {
-  const _FullScreenCockpit({required this.onFinish});
-
-  final VoidCallback onFinish;
-
-  @override
-  Widget build(BuildContext context) {
-    return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.transparent,
-      child: GlassAmbientBackground(
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    BlocSelector<RideBloc, RideState, bool>(
-                      selector: (state) => state.isMetric,
-                      builder: (context, isMetric) => _UnitTogglePill(
-                        isMetric: isMetric,
-                        onToggle: () {
-                          HapticFeedback.selectionClick();
-                          context.read<RideBloc>().add(const RideUnitsToggled());
-                        },
-                      ),
-                    ),
-                    Semantics(
-                      label: 'Exit full screen GPS mode',
-                      button: true,
-                      child: GlassSurface(
-                        borderRadius: 999,
-                        interactive: true,
-                        child: CupertinoButton(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          minimumSize: const Size(44, 36),
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            context.read<RideBloc>().add(const RideFullScreenToggled());
-                          },
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(CupertinoIcons.fullscreen_exit, size: 16),
-                              SizedBox(width: 6),
-                              AppText('Exit', role: AppTextRole.pill),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                BlocSelector<
-                  RideBloc,
-                  RideState,
-                  ({
-                    RideStatus status,
-                    double speedMps,
-                    double? accuracy,
-                    bool isMetric,
-                    bool isWeakSignal,
-                    bool isAutoPaused,
-                  })
-                >(
-                  selector: (state) => (
-                    status: state.status,
-                    speedMps: state.currentSpeedMps,
-                    accuracy: state.lastAccuracyMeters,
-                    isMetric: state.isMetric,
-                    isWeakSignal: state.isWeakSignal,
-                    isAutoPaused: state.isAutoPaused,
-                  ),
-                  builder: (context, data) => _SpeedHeroCard(
-                    status: data.status,
-                    speedMps: data.speedMps,
-                    accuracyMeters: data.accuracy,
-                    isMetric: data.isMetric,
-                    isWeakSignal: data.isWeakSignal,
-                    isAutoPaused: data.isAutoPaused,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: BlocSelector<
-                        RideBloc,
-                        RideState,
-                        ({double distanceMeters, bool isMetric})
-                      >(
-                        selector: (state) => (
-                          distanceMeters: state.distanceMeters,
-                          isMetric: state.isMetric,
-                        ),
-                        builder: (context, data) => StatTile(
-                          icon: CupertinoIcons.map_pin_ellipse,
-                          iconColor: CupertinoColors.systemBlue,
-                          label: 'Distance',
-                          value: RideUnits.distanceValue(
-                            data.distanceMeters,
-                            isMetric: data.isMetric,
-                          ),
-                          unit: RideUnits.distanceUnit(isMetric: data.isMetric),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: BlocSelector<RideBloc, RideState, Duration>(
-                        selector: (state) => state.elapsedDuration,
-                        builder: (context, duration) => StatTile(
-                          icon: CupertinoIcons.timer,
-                          iconColor: CupertinoColors.systemIndigo,
-                          label: 'Duration',
-                          value: RideUnits.formatDuration(duration),
-                          unit: '',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: BlocSelector<RideBloc, RideState, List<TrackPoint>>(
-                    selector: (state) => state.points,
-                    builder: (context, points) => RouteCanvas(
-                      points: points,
-                      height: double.infinity,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                BlocSelector<RideBloc, RideState, ({RideStatus status, ActivityType activityType})>(
-                  selector: (state) => (status: state.status, activityType: state.activityType),
-                  builder: (context, data) => _RideControls(
-                    status: data.status,
-                    activityType: data.activityType,
-                    onStart: () {
-                      HapticFeedback.mediumImpact();
-                      context.read<RideBloc>().add(const RideStarted());
-                    },
-                    onPause: () {
-                      HapticFeedback.lightImpact();
-                      context.read<RideBloc>().add(const RidePaused());
-                    },
-                    onResume: () {
-                      HapticFeedback.mediumImpact();
-                      context.read<RideBloc>().add(const RideResumed());
-                    },
-                    onFinish: onFinish,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-
-class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({
-    required this.message,
-    required this.onOpenSettings,
-    required this.onDismiss,
-  });
-
-  final String message;
-  final VoidCallback onOpenSettings;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final red = CupertinoColors.systemRed.resolveFrom(context);
-    return GlassSurface(
-      borderRadius: 16,
-      tintColor: red.withValues(alpha: 0.14),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Row(
-        children: [
-          Icon(CupertinoIcons.exclamationmark_triangle_fill, color: red, size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AppText(message, role: AppTextRole.caption, color: red),
-                const SizedBox(height: 4),
-                CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(48, 32),
-                  onPressed: onOpenSettings,
-                  child: Text(
-                    'Open Settings',
-                    style: TextStyle(
-                      color: red,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      decoration: TextDecoration.underline,
+                Semantics(
+                  label: 'Dismiss error',
+                  button: true,
+                  child: CupertinoButton(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(48, 48),
+                    onPressed: () => bloc.add(const RideErrorCleared()),
+                    child: Icon(
+                      CupertinoIcons.xmark,
+                      color: AppColors.secondaryLabel(context),
+                      size: 18,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          Semantics(
-            label: 'Dismiss error',
-            button: true,
-            child: CupertinoButton(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(48, 48),
-              onPressed: onDismiss,
-              child: Icon(CupertinoIcons.xmark_circle_fill, color: red, size: 20),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

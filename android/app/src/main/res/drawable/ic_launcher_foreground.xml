@@ -4,31 +4,13 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Subtle outer speedometer arc -->
+    <!-- The app's road, winding across signal yellow -->
     <path
-        android:pathData="M31,70 A28,28 0 1,1 77,70"
-        android:strokeColor="#66FFFFFF"
-        android:strokeLineCap="round"
+        android:pathData="M80,-6 C80,52 28,56 28,114"
+        android:strokeColor="#1D2022"
+        android:strokeWidth="30" />
+    <path
+        android:pathData="M79.9,-1.4 L79.8,-0.0 L79.7,1.3 L79.6,2.7 L79.4,4.0 L79.3,5.3 L79.1,6.6 L78.9,7.9 L78.7,9.1 L78.5,10.3 L78.2,11.5 M75.5,20.8 L75.1,21.9 L74.7,22.9 L74.3,23.9 L73.8,24.9 L73.4,26.0 L72.9,26.9 L72.5,27.9 L72.0,28.9 L71.5,29.8 L71.0,30.8 M66.4,38.1 L65.8,39.0 L65.2,39.8 L64.6,40.7 L64.0,41.5 L63.4,42.4 L62.8,43.2 L62.2,44.0 L61.5,44.8 L60.9,45.6 L60.2,46.4 M54.9,52.9 L54.2,53.7 L53.6,54.5 L52.9,55.3 L52.3,56.1 L51.6,56.9 L50.9,57.7 L50.3,58.4 L49.6,59.2 L49.0,60.0 L48.3,60.8 M43.2,67.5 L42.6,68.4 L42.0,69.2 L41.4,70.1 L40.8,71.0 L40.3,71.8 L39.7,72.7 L39.1,73.6 L38.6,74.5 L38.0,75.4 L37.5,76.4 M33.6,84.3 L33.2,85.4 L32.8,86.4 L32.4,87.5 L32.0,88.6 L31.6,89.7 L31.3,90.8 L30.9,91.9 L30.6,93.0 L30.3,94.2 L30.0,95.4"
+        android:strokeColor="#FFFFFF"
         android:strokeWidth="4.5" />
-    <!-- Bicycle rear wheel -->
-    <path
-        android:pathData="M36,64m-10,0a10,10 0 1,1 20,0a10,10 0 1,1 -20,0"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.6" />
-    <!-- Bicycle front wheel -->
-    <path
-        android:pathData="M72,64m-10,0a10,10 0 1,1 20,0a10,10 0 1,1 -20,0"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.6" />
-    <!-- Bicycle frame -->
-    <path
-        android:pathData="M36,64 L50,48 L64,48 L72,64 M50,48 L54,64 L36,64 M54,64 L64,48 M47,44 L53,44 M62,43 L66,43 L64,48"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="3.5" />
-    <!-- GPS signal dot at top -->
-    <path
-        android:fillColor="#34C759"
-        android:pathData="M54,32m-3.5,0a3.5,3.5 0 1,1 7,0a3.5,3.5 0 1,1 -7,0" />
 </vector>

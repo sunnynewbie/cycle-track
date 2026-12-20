@@ -20,6 +20,8 @@ class RideRepositoryImpl implements RideRepository {
   static const _riderWeightKgKey = 'rider_weight_kg';
   static const _defaultRiderWeightKg = 75.0;
   static const _autoPauseKey = 'auto_pause';
+  static const _announceDistanceKey = 'announce_distance';
+  static const _announceEventsKey = 'announce_events';
 
   final NativeTrackingChannel _channel;
   final RideDatabase _database;
@@ -179,11 +181,48 @@ class RideRepositoryImpl implements RideRepository {
   }
 
   @override
+  Future<bool> getAnnounceDistance() => _readSwitch(_announceDistanceKey);
+
+  @override
+  Future<void> setAnnounceDistance(bool enabled) =>
+      _writeSwitch(_announceDistanceKey, enabled);
+
+  @override
+  Future<bool> getAnnounceEvents() => _readSwitch(_announceEventsKey);
+
+  @override
+  Future<void> setAnnounceEvents(bool enabled) =>
+      _writeSwitch(_announceEventsKey, enabled);
+
+  /// A saved on/off setting that is on until the rider turns it off.
+  Future<bool> _readSwitch(String key) async {
+    try {
+      return await _database.getSetting(key) != 'false';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> _writeSwitch(String key, bool enabled) async {
+    try {
+      await _database.setSetting(key, enabled.toString());
+    } catch (_) {
+      // Fallback: keep in-memory preference if DB write fails.
+    }
+  }
+
+  @override
+  Future<bool> speak(String text) => _channel.speak(text);
+
+  @override
   Future<int> saveRide(Ride ride, List<TrackPoint> points) =>
       _database.insertRide(ride, points);
 
   @override
   Future<List<Ride>> listRides() => _database.listRides();
+
+  @override
+  Future<RouteOutline> getRouteOutline(int rideId) => _database.getRouteOutline(rideId);
 
   @override
   Future<List<TrackPoint>> getRidePoints(int rideId) =>

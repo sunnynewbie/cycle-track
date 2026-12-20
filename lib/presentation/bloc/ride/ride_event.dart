@@ -61,6 +61,14 @@ final class RideAutoPauseToggled extends RideEvent {
   const RideAutoPauseToggled();
 }
 
+final class RideAnnounceDistanceToggled extends RideEvent {
+  const RideAnnounceDistanceToggled();
+}
+
+final class RideAnnounceEventsToggled extends RideEvent {
+  const RideAnnounceEventsToggled();
+}
+
 final class RideFullScreenToggled extends RideEvent {
   const RideFullScreenToggled();
 }

@@ -136,6 +136,8 @@ void main() {
       expect(find.text('Live Updates'), findsOneWidget);
       expect(find.text('On'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Live Updates'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Live Updates'));
       await tester.pumpAndSettle();
       expect(repo.openedLiveUpdatesSettings, isTrue);

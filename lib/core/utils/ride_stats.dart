@@ -28,7 +28,7 @@ DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
 
 RideStats computeRideStats(List<Ride> rides, {DateTime? now}) {
   final today = _dateOnly(now ?? DateTime.now());
-  final weekStart = today.subtract(Duration(days: today.weekday - 1));
+  final weekStart = startOfWeek(today);
   final monthStart = DateTime(today.year, today.month, 1);
 
   var weekDistance = 0.0;
@@ -80,4 +80,39 @@ RideStats computeRideStats(List<Ride> rides, {DateTime? now}) {
     currentStreakDays: currentStreak,
     longestStreakDays: longestStreak,
   );
+}
+
+/// The distance covered on one calendar day.
+typedef DayDistance = ({DateTime day, double meters, bool isToday});
+
+/// Every day of the current week (from Monday) with a ride, oldest first.
+List<DayDistance> weekDays(List<Ride> rides, {DateTime? now}) {
+  final today = _dateOnly(now ?? DateTime.now());
+  final weekStart = startOfWeek(today);
+  final meters = <DateTime, double>{};
+  for (final ride in rides) {
+    final day = _dateOnly(DateTime.fromMillisecondsSinceEpoch(ride.startedAtMs));
+    if (day.isBefore(weekStart)) continue;
+    meters[day] = (meters[day] ?? 0) + ride.distanceMeters;
+  }
+  return [
+    for (final day in meters.keys.toList()..sort())
+      (day: day, meters: meters[day]!, isToday: day == today),
+  ];
+}
+
+/// Midnight on the Monday of [now]'s week.
+DateTime startOfWeek(DateTime now) =>
+    DateTime(now.year, now.month, now.day - (now.weekday - 1));
+
+/// Whole days without a ride between two rides, 0 if on the same or
+/// neighboring days. Counted in calendar days, so clock changes don't matter.
+int restDaysBetween(int earlierMs, int laterMs) {
+  DateTime utcDay(int ms) {
+    final d = DateTime.fromMillisecondsSinceEpoch(ms);
+    return DateTime.utc(d.year, d.month, d.day);
+  }
+
+  final days = utcDay(laterMs).difference(utcDay(earlierMs)).inDays - 1;
+  return days < 0 ? 0 : days;
 }

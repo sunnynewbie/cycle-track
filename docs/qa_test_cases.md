@@ -11,22 +11,22 @@ what should be on screen afterward.
 
 | ID | Title | Pre | Steps | Expected |
 |----|-------|-----|-------|----------|
-| RIDE-01 | Start a bike ride | Location permission granted, GPS on, app on Ride tab, idle | 1. Leave activity picker on "Bicycle Ride". 2. Tap **Start Ride**. | Button area switches to Pause/Finish controls; status pill reads "Recording"; distance/speed readouts begin updating as GPS fixes arrive. |
+| RIDE-01 | Start a bike ride | Location permission granted, GPS on, app on Ride tab, idle | 1. Check the link under the button says "Switch to run or walk". 2. Tap **Start Ride**. | Button area switches to Pause/Finish controls; the header title reads "Recording"; distance/speed readouts begin updating as GPS fixes arrive. |
 | RIDE-02 | Pause and resume | Ride in progress | 1. Tap **Pause**. 2. Wait a few seconds. 3. Tap **Resume**. | While paused, distance/duration stop advancing and status reads "Paused". After resuming, they continue from where they left off (no jump or reset). |
 | RIDE-03 | Finish and save | Ride in progress with at least a few GPS fixes | 1. Tap **Finish**. 2. In the "Finish Ride?" dialog, tap **Finish & Save**. | Returns to the idle Ride tab; distance/duration reset to zero for the next ride; the ride now appears at the top of History with correct distance/duration. |
 | RIDE-04 | Discard instead of saving | Ride in progress | 1. Tap **Finish**. 2. Tap **Discard**. | Returns to idle Ride tab; nothing was added to History. |
 | RIDE-05 | "Keep Riding" cancels the dialog | Ride in progress | 1. Tap **Finish**. 2. Tap **Keep Riding**. | Dialog closes; ride keeps recording exactly as before (status still "Recording", timer did not reset). |
 | RIDE-06 | GPS drift / noise is filtered | Ride in progress, stationary indoors or standing still outside | Leave the phone stationary for 30–60 seconds while "recording". | Distance barely increases (ideally stays near 0) despite small GPS jitter — no sudden multi-meter jumps from noise. |
-| RIDE-07 | Full-screen GPS cockpit | Ride in progress | Tap the full-screen toggle icon in the nav bar. | Tab bar hides, the screen shows a larger, simplified live-metrics view; tapping the toggle again restores the normal tab layout. |
+| RIDE-07 | Recording view and full screen | Ride in progress | 1. Look at the screen while recording. 2. Tap **Show all stats**, then back. 3. Tap **Pause**. 4. Turn on **Full-Screen GPS Mode** in Settings, return to Ride. | While recording, the tabs are hidden and only speed, distance and time show beside the current kilometer, which fills with yellow. All stats open and close with Pause/Finish always visible. Pausing by hand brings the tabs back; an auto-pause does not. Full screen also hides the system bars until **Exit full screen** is tapped. |
 
 ## 2. Ride tracking — Run/Walk
 
 | ID | Title | Pre | Steps | Expected |
 |----|-------|-----|-------|----------|
-| RUN-01 | Switch to Run/Walk before starting | Idle Ride tab | Tap the "Run / Walk" segment in the activity picker. | Picker highlights "Run / Walk"; Start button label changes to **Start Run/Walk**. |
-| RUN-02 | Activity picker locks while recording | Run/Walk ride in progress | Try to tap the "Bicycle Ride" segment. | Tapping has no effect — the activity can't be changed mid-ride. |
+| RUN-01 | Switch to Run/Walk before starting | Idle Ride tab | Tap **Switch to run or walk** under the Start button. | The Start button changes to **Start Run/Walk** and the link to "Switch to bicycle ride". |
+| RUN-02 | Activity can't change while recording | Run/Walk ride in progress | Look for the activity link. | It is not shown while recording — the activity can't be changed mid-ride. |
 | RUN-03 | Slow walking still counts as movement | Run/Walk ride in progress, walking slowly (~1–2 km/h) | Walk a short, slow loop for a minute. | Distance/duration advance; the ride isn't treated as "not moving" the way it would be at the same speed in cycling mode. |
-| RUN-04 | Saved Run/Walk ride is tagged correctly | Finished and saved a Run/Walk ride | Open the ride from History. | Detail screen's title reads "Run / Walk" (not "Bicycle Ride"); History row's icon matches a person/walking icon, not a bike icon. |
+| RUN-04 | Saved Run/Walk ride is tagged correctly | Finished and saved a Run/Walk ride | Open the ride from History. | Detail screen's title reads "Run / Walk" (not "Bicycle Ride"); the History row says "Run / Walk" under the date. |
 | RUN-05 | Calories differ sensibly from cycling | Two short rides of similar duration/speed, one cycling, one Run/Walk | Compare the Calories figure on each ride's detail screen. | Values are plausible for each activity (not identical, not wildly off) — Run/Walk uses a different calorie model than cycling. |
 
 ## 3. History
@@ -45,7 +45,7 @@ what should be on screen afterward.
 |----|-------|-----|-------|----------|
 | DET-01 | Detail metrics match what was recorded | A ride just saved, with known approximate values | Open its detail screen. | Distance, duration, avg/max speed, elevation gain/loss, and calories all look reasonable and consistent with what was observed live. |
 | DET-02 | Route map renders | A ride with GPS points | Open its detail screen. | A route trace is drawn; for a ride with no points, an empty-state message is shown instead (no crash, no blank canvas with no explanation). |
-| DET-03 | Effort timeline | A ride with varying speed/effort | Scroll to the effort timeline section. | Shows segments color-coded by intensity (high/moderate/low), summed into a readable "X min high · Y min moderate · Z min low" line. |
+| DET-03 | Hill profile and effort | A saved ride with hills and varying speed | 1. Open its detail screen. 2. Drag along the **Hills** chart. 3. Scroll to **Effort**. | The chart shows the hills, colored by effort. Dragging shows distance, speed, height and riding time at that point and marks it on the route map; the reading stays after lifting the finger. Effort lists the time in each zone in the same colors. |
 | DET-04 | Export action sheet | Any saved ride's detail screen | Tap the share icon. | Action sheet offers **GPX (route only)**, **TCX (route + lap stats)**, and **Cancel**. |
 | DET-05 | Cancel export | Export action sheet open | Tap **Cancel**. | Sheet dismisses; no share sheet/file dialog appears afterward. |
 | DET-06 | Export as GPX | Export action sheet open | Tap **GPX (route only)**. | Native share sheet opens with a `.gpx` file named like `cycle_track_ride_<timestamp>.gpx` (or `cycle_track_run_walk_<timestamp>.gpx` for Run/Walk); opening the file in a text viewer shows valid GPX XML with track points. |
@@ -58,12 +58,15 @@ what should be on screen afterward.
 
 | ID | Title | Pre | Steps | Expected |
 |----|-------|-----|-------|----------|
-| SET-01 | Toggle km ↔ mi | Idle Ride tab | Tap the "mi" segment (or "km" to switch back). | All distance/speed/elevation readouts across Ride tab, History, and ride detail screens switch units immediately and consistently — no mixed units on screen. |
+| SET-01 | Toggle km ↔ mi | Settings tab | In **Ride options → Units**, tap "mi" (or "km" to switch back). | All distance/speed/elevation readouts across Ride tab, History, and ride detail screens switch units immediately and consistently — no mixed units on screen. |
 | SET-02 | Units persist across restart | Units set to miles | Force-close and reopen the app. | App reopens still showing miles, not reset to km. |
 | SET-03 | Edit rider weight | Settings tab | 1. Tap the Weight row. 2. Enter a new value (e.g. 82). 3. Tap Save. | Settings row updates to show "82 kg"; subsequent rides' calorie calculations use the new weight. |
 | SET-04 | Weight input validation | Weight edit dialog open | Enter an invalid value (empty, 0, or a huge absurd number) and tap Save. | App either rejects the input with a clear message or clamps to a sane value — it does not crash or silently store garbage. |
 | SET-05 | Location permission row | Settings tab, location permission previously denied | Open Settings. | Permission row visibly shows "denied"/"off" status with an action to grant it, matching the OS's actual permission state. |
 | SET-06 | Notification permission row | Settings tab | Open Settings. | Notification permission status/row matches the OS's actual state, with a working link to the system settings page if denied. |
+| SET-07 | Kilometer announcements | Media volume up, **Announce Kilometers** on (default) | 1. Start a ride and lock the phone. 2. Ride past 1 km (or 1 mile). | The phone says the distance, time and average speed once per km/mile; music gets quieter while it talks, then returns. |
+| SET-08 | Ride event announcements | **Announce Ride Events** on (default) | Start, pause, resume and finish a ride. | Each is spoken; finishing also reads distance, time and average speed. |
+| SET-09 | Turn announcements off | Settings tab, **Voice** section | 1. Turn one switch off. 2. Record a ride. 3. Restart the app. | Only that kind goes silent, and the switch stays off after a restart. Turning it back on plays a short sample. |
 
 ## 6. Error handling & edge cases
 
@@ -83,7 +86,7 @@ what should be on screen afterward.
 | ACC-01 | Large text scaling | OS text-size/display-scale set to maximum | Open each tab (Ride, History, Settings) and a ride detail screen. | Text enlarges without being clipped, overlapping, or causing a layout overflow error. |
 | ACC-02 | Screen reader labels | TalkBack (or similar) enabled | Swipe through the Ride tab's metrics and buttons. | Each control and metric announces a meaningful label (e.g. "Distance: 0.00 km", "Start Ride button") — not generic/unlabeled. |
 | ACC-03 | Dark mode | Device dark mode on | Open each tab and a ride detail screen. | All screens render legibly in dark theme — no unreadable dark-on-dark or light-on-light text, no leftover light-mode flash on cold start. |
-| ACC-04 | Rotation / different screen sizes | — | Test on at least one small phone and one large phone/tablet-ish device if available. | Layout adapts without clipped buttons or unreachable controls; ride-tab content remains scrollable to reach Start/Finish buttons. |
+| ACC-04 | Rotation / different screen sizes | — | Test on at least one small phone and one large phone/tablet-ish device if available. | Layout adapts without clipped buttons or unreachable controls; Start/Pause/Finish stay pinned and visible on the Ride tab without scrolling. |
 
 ## 8. Regression checklist (run before every release)
 

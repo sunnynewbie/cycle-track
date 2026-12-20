@@ -123,6 +123,19 @@ class NativeTrackingChannel {
     }
   }
 
+  /// Says [text] aloud. False if the phone has no working speech engine.
+  Future<bool> speak(String text) async {
+    try {
+      final spoken = await _method
+          .invokeMethod<bool>('speak', {'text': text})
+          .timeout(const Duration(seconds: 10));
+      return spoken ?? false;
+    } catch (_) {
+      // Announcements are best-effort and must never interrupt tracking.
+      return false;
+    }
+  }
+
   /// 'allowed', 'blocked' or 'unsupported' (before Android 16).
   Future<String> liveUpdatesStatus() async {
     try {

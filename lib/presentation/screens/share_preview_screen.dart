@@ -9,7 +9,11 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../domain/entities/ride.dart';
 import '../../domain/repositories/ride_repository.dart';
-import '../widgets/glass_surface.dart';
+import '../theme/app_colors.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_card.dart';
+import '../widgets/app_segment.dart';
+import '../widgets/screen_header.dart';
 import '../widgets/share_card.dart';
 
 /// Strava-style share screen: pick a Map, Stats or transparent Sticker card,
@@ -152,245 +156,159 @@ class _SharePreviewScreenState extends State<SharePreviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-    final navGlassColor = isDark
-        ? const Color(0xFF0E1525).withValues(alpha: 0.72)
-        : const Color(0xFFF2F6FC).withValues(alpha: 0.72);
     final size = _format.pixelSize;
 
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.transparent,
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: navGlassColor,
-        border: null,
-        middle: const Text('Share Card'),
-      ),
-      child: GlassAmbientBackground(
-        child: SafeArea(
-          child: Padding(
-            // 110 bottom clears the floating tab bar, which stays on top of
-            // routes pushed inside a tab (same inset as RideDetailScreen).
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
-            child: Column(
+      resizeToAvoidBottomInset: false,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            const ScreenHeader(title: 'Share Card', showBack: true),
+            Expanded(
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  child: SizedBox(
+                    width: size.width,
+                    height: size.height,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // Drawn outside the RepaintBoundary so the
+                        // exported sticker PNG stays transparent.
+                        if (_style.isTransparent)
+                          const CustomPaint(painter: _CheckerPainter()),
+                        RepaintBoundary(
+                          key: _cardKey,
+                          child: ShareCardWidget(
+                            ride: widget.ride,
+                            points: widget.points,
+                            isMetric: widget.isMetric,
+                            format: _format,
+                            style: _style,
+                            theme: _theme,
+                            stats: _stats,
+                            background: _photo,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _OptionRow(
               children: [
-                _SegmentPicker<ShareCardStyle>(
+                AppSegmentedControl<ShareCardStyle>(
                   semanticsLabel: 'Card style',
                   values: ShareCardStyle.values,
                   selected: _style,
                   labelOf: (v) => v.label,
                   onSelect: (v) => setState(() => _style = v),
                 ),
-                const SizedBox(height: 10),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    _SegmentPicker<ShareCardFormat>(
-                      semanticsLabel: 'Card size',
-                      values: ShareCardFormat.values,
-                      selected: _format,
-                      labelOf: (v) => v.label,
-                      onSelect: (v) => setState(() => _format = v),
-                    ),
-                    // A photo always uses the dark look, so the theme choice
-                    // only applies without one.
-                    if (_photo == null || _style.isTransparent)
-                      _SegmentPicker<ShareCardTheme>(
-                        semanticsLabel: 'Card theme',
-                        values: ShareCardTheme.values,
-                        selected: _theme,
-                        labelOf: (v) => v.label,
-                        onSelect: (v) => setState(() => _theme = v),
-                      ),
-                    // Stickers are transparent by design, so no photo for them.
-                    if (!_style.isTransparent)
-                      GlassSurface(
-                        borderRadius: 999,
-                        padding: const EdgeInsets.all(3),
-                        interactive: true,
-                        child: GlassSegment(
-                          label: _photo == null ? 'Add photo' : 'Remove photo',
-                          icon: _photo == null
-                              ? CupertinoIcons.photo
-                              : CupertinoIcons.xmark_circle,
-                          selected: _photo != null,
-                          onTap: _onPhotoPressed,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                GlassSurface(
-                  borderRadius: 20,
-                  padding: const EdgeInsets.all(4),
-                  interactive: true,
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    children: [
-                      for (final stat in ShareStat.values)
-                        GlassSegment(
-                          label: stat.label,
-                          selected: _stats.contains(stat),
-                          onTap: () => _toggleStat(stat),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.contain,
-                      child: SizedBox(
-                        width: size.width,
-                        height: size.height,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            // Drawn outside the RepaintBoundary so the
-                            // exported sticker PNG stays transparent.
-                            if (_style.isTransparent)
-                              const CustomPaint(painter: _CheckerPainter()),
-                            RepaintBoundary(
-                              key: _cardKey,
-                              child: ShareCardWidget(
-                                ride: widget.ride,
-                                points: widget.points,
-                                isMetric: widget.isMetric,
-                                format: _format,
-                                style: _style,
-                                theme: _theme,
-                                stats: _stats,
-                                background: _photo,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                // Stickers are transparent by design, so no photo for them.
+                if (!_style.isTransparent)
+                  AppCard(
+                    borderRadius: 6,
+                    padding: const EdgeInsets.all(3),
+                    color: AppColors.surfaceRaised(context),
+                    child: AppSegment(
+                      label: _photo == null ? 'Add photo' : 'Remove photo',
+                      icon: _photo == null
+                          ? CupertinoIcons.photo
+                          : CupertinoIcons.xmark_circle,
+                      selected: _photo != null,
+                      onTap: _onPhotoPressed,
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: _ActionButton(
-                        label: 'Share',
-                        busy: _busy,
-                        filled: true,
-                        onPressed: _busy ? null : _onSharePressed,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: _ActionButton(
-                        label: 'Save',
-                        busy: false,
-                        filled: false,
-                        onPressed: _busy ? null : _onSavePressed,
-                      ),
-                    ),
-                  ],
-                ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.label,
-    required this.busy,
-    required this.filled,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool busy;
-  final bool filled;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-    final labelColor = filled
-        ? CupertinoColors.white
-        : CupertinoColors.label.resolveFrom(context);
-    return GlassSurface(
-      borderRadius: 999,
-      fillColor: filled
-          ? CupertinoColors.systemBlue
-              .resolveFrom(context)
-              .withValues(alpha: isDark ? 0.55 : 0.42)
-          : null,
-      interactive: true,
-      child: CupertinoButton(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        borderRadius: BorderRadius.circular(999),
-        onPressed: onPressed,
-        // The glass pill sizes itself to this child, so force full width (as
-        // the live-ride action buttons do) or it shrink-wraps to the label.
-        child: SizedBox(
-          width: double.infinity,
-          child: Center(
-            child: busy
-                ? CupertinoActivityIndicator(color: labelColor)
-                : Text(
-                    label,
-                    style: TextStyle(
-                      color: labelColor,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
+            const SizedBox(height: 8),
+            _OptionRow(
+              children: [
+                AppSegmentedControl<ShareCardFormat>(
+                  semanticsLabel: 'Card size',
+                  values: ShareCardFormat.values,
+                  selected: _format,
+                  labelOf: (v) => v.label,
+                  onSelect: (v) => setState(() => _format = v),
+                ),
+                // A photo always uses the dark look, so the theme choice
+                // only applies without one.
+                if (_photo == null || _style.isTransparent)
+                  AppSegmentedControl<ShareCardTheme>(
+                    semanticsLabel: 'Card theme',
+                    values: ShareCardTheme.values,
+                    selected: _theme,
+                    labelOf: (v) => v.label,
+                    onSelect: (v) => setState(() => _theme = v),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _OptionRow(
+              children: [
+                for (final stat in ShareStat.values)
+                  AppCard(
+                    borderRadius: 6,
+                    padding: const EdgeInsets.all(3),
+                    color: AppColors.surfaceRaised(context),
+                    child: AppSegment(
+                      label: stat.label,
+                      selected: _stats.contains(stat),
+                      onTap: () => _toggleStat(stat),
                     ),
                   ),
-          ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: AppButton(
+                      label: 'Share',
+                      busy: _busy,
+                      onPressed: _busy ? null : _onSharePressed,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: AppButton(
+                      label: 'Save',
+                      kind: AppButtonKind.neutral,
+                      onPressed: _busy ? null : _onSavePressed,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _SegmentPicker<T> extends StatelessWidget {
-  const _SegmentPicker({
-    required this.semanticsLabel,
-    required this.values,
-    required this.selected,
-    required this.labelOf,
-    required this.onSelect,
-  });
+/// One line of options that scrolls sideways when it doesn't fit, so the
+/// card preview above keeps its height.
+class _OptionRow extends StatelessWidget {
+  const _OptionRow({required this.children});
 
-  final String semanticsLabel;
-  final List<T> values;
-  final T selected;
-  final String Function(T) labelOf;
-  final ValueChanged<T> onSelect;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label: '$semanticsLabel, currently ${labelOf(selected)}',
-      child: GlassSurface(
-        borderRadius: 999,
-        padding: const EdgeInsets.all(3),
-        interactive: true,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final value in values)
-              GlassSegment(
-                label: labelOf(value),
-                selected: value == selected,
-                onTap: () => onSelect(value),
-              ),
-          ],
-        ),
+    return SizedBox(
+      width: double.infinity,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(spacing: 8, children: children),
       ),
     );
   }
