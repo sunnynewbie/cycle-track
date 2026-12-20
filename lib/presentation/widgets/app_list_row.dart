@@ -1,19 +1,19 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 
+import '../theme/app_colors.dart';
+import 'app_divider.dart';
 import 'app_text.dart';
-import 'glass_divider.dart';
 
-/// A list row inside a `GlassSurface` card: an optional leading icon badge,
+/// A list row inside a `AppCard`: an optional leading icon badge,
 /// a title (with an optional subtitle under it), an optional trailing
 /// widget (a value, a status pill, a switch, a chevron — the caller builds
 /// it), and an optional bottom divider. Used everywhere a settings/detail
 /// screen lists label-value pairs or tappable rows, instead of each screen
 /// hand-rolling its own row widget.
-class GlassListRow extends StatelessWidget {
-  const GlassListRow({
+class AppListRow extends StatelessWidget {
+  const AppListRow({
     super.key,
     this.icon,
-    this.iconColor,
     required this.title,
     this.subtitle,
     this.onTap,
@@ -24,7 +24,6 @@ class GlassListRow extends StatelessWidget {
   });
 
   final IconData? icon;
-  final Color? iconColor;
   final String title;
   final String? subtitle;
   final VoidCallback? onTap;
@@ -43,7 +42,6 @@ class GlassListRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labelColor = CupertinoColors.label.resolveFrom(context);
     final hasIcon = icon != null;
 
     final titleWidget = subtitle == null
@@ -61,18 +59,18 @@ class GlassListRow extends StatelessWidget {
       children: [
         if (hasIcon) ...[
           Container(
-            width: 32,
-            height: 32,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
-              color: (iconColor ?? labelColor).withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(8),
+              color: AppColors.surfaceRaised(context),
+              borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 17, color: iconColor ?? labelColor),
+            child: Icon(icon, size: 18, color: AppColors.label(context)),
           ),
           const SizedBox(width: 12),
         ],
         Expanded(child: titleWidget),
-        if (trailing != null) Flexible(child: trailing!),
+        if (trailing != null) ...[const SizedBox(width: 10), trailing!],
       ],
     );
 
@@ -101,7 +99,7 @@ class GlassListRow extends StatelessWidget {
     return Column(
       children: [
         content,
-        if (showDivider) const GlassDivider(),
+        if (showDivider) const AppDivider(),
       ],
     );
   }

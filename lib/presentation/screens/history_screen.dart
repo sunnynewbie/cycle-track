@@ -1,259 +1,138 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../core/utils/ride_math.dart';
-import '../../domain/entities/activity_type.dart';
 import '../bloc/history/history_bloc.dart';
 import '../bloc/history/history_event.dart';
 import '../bloc/history/history_state.dart';
 import '../bloc/ride/ride_bloc.dart';
-import '../bloc/ride/ride_state.dart';
 import '../theme/app_colors.dart';
+import '../widgets/app_button.dart';
 import '../widgets/app_text.dart';
-import '../widgets/glass_surface.dart';
 import '../widgets/history_stats_card.dart';
 import '../widgets/live_activity_pill.dart';
-import 'ride_detail_screen.dart';
+import '../widgets/ride_row.dart';
+import '../widgets/screen_header.dart';
 
 class HistoryScreen extends StatelessWidget {
   const HistoryScreen({super.key, required this.onReturnToRide});
 
   final VoidCallback onReturnToRide;
 
-  String _formatDate(int timestampMs) {
-    final dt = DateTime.fromMillisecondsSinceEpoch(timestampMs);
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-    ];
-    final hour = dt.hour.toString().padLeft(2, '0');
-    final min = dt.minute.toString().padLeft(2, '0');
-    return '${months[dt.month - 1]} ${dt.day}, ${dt.year} • $hour:$min';
+  @override
+  Widget build(BuildContext context) {
+    final isMetric = context.select<RideBloc, bool>((bloc) => bloc.state.isMetric);
+
+    return CupertinoPageScaffold(
+      child: Column(
+        children: [
+          const ScreenHeader(title: 'History'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: LiveActivityPill(onTap: onReturnToRide),
+          ),
+          Expanded(
+            child: BlocBuilder<HistoryBloc, HistoryState>(
+              builder: (context, history) => CustomScrollView(
+                slivers: [
+                  CupertinoSliverRefreshControl(
+                    onRefresh: () async {
+                      context.read<HistoryBloc>().add(const HistoryLoaded());
+                    },
+                  ),
+                  ..._content(context, history, isMetric),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
+
+  List<Widget> _content(BuildContext context, HistoryState history, bool isMetric) {
+    switch (history.status) {
+      case HistoryStatus.initial:
+      case HistoryStatus.loading:
+        return const [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(child: CupertinoActivityIndicator()),
+          ),
+        ];
+      case HistoryStatus.failure:
+        return [
+          _Message(
+            icon: CupertinoIcons.exclamationmark_triangle,
+            iconColor: AppColors.danger(context),
+            title: 'Rides didn’t load',
+            body: history.errorMessage ?? 'Could not load rides.',
+            action: AppButton(
+              label: 'Retry',
+              onPressed: () => context.read<HistoryBloc>().add(const HistoryLoaded()),
+            ),
+          ),
+        ];
+      case HistoryStatus.ready:
+        if (history.rides.isEmpty) {
+          return const [
+            _Message(
+              icon: CupertinoIcons.compass,
+              title: 'No Rides Yet',
+              body: 'Start your first ride in the Ride tab.',
+            ),
+          ];
+        }
+        return [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            sliver: SliverToBoxAdapter(
+              child: HistoryStatsCard(rides: history.rides, isMetric: isMetric),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            sliver: SliverList.separated(
+              itemCount: history.rides.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) =>
+                  RideRow(ride: history.rides[index], isMetric: isMetric),
+            ),
+          ),
+        ];
+    }
+  }
+}
+
+class _Message extends StatelessWidget {
+  const _Message({
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.iconColor,
+    this.action,
+  });
+
+  final IconData icon;
+  final Color? iconColor;
+  final String title;
+  final String body;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppColors.isDark(context);
-    final navGlassColor = AppColors.navGlass(context);
-
-    return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.transparent,
-      child: GlassAmbientBackground(
-        child: CustomScrollView(
-          slivers: [
-            CupertinoSliverNavigationBar(
-              backgroundColor: navGlassColor,
-              border: null,
-              largeTitle: const Text('History'),
-            ),
-            CupertinoSliverRefreshControl(
-              onRefresh: () async {
-                context.read<HistoryBloc>().add(const HistoryLoaded());
-              },
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Center(child: LiveActivityPill(onTap: onReturnToRide)),
-              ),
-            ),
-            BlocBuilder<HistoryBloc, HistoryState>(
-              builder: (context, historyState) {
-                if (historyState.status != HistoryStatus.ready ||
-                    historyState.rides.isEmpty) {
-                  return const SliverToBoxAdapter(child: SizedBox.shrink());
-                }
-                return SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  sliver: SliverToBoxAdapter(
-                    child: BlocSelector<RideBloc, RideState, bool>(
-                      selector: (state) => state.isMetric,
-                      builder: (context, isMetric) => HistoryStatsCard(
-                        rides: historyState.rides,
-                        isMetric: isMetric,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-            BlocBuilder<HistoryBloc, HistoryState>(
-              builder: (context, historyState) {
-                if (historyState.status == HistoryStatus.loading ||
-                    historyState.status == HistoryStatus.initial) {
-                  return const SliverFillRemaining(
-                    child: Center(child: CupertinoActivityIndicator()),
-                  );
-                }
-                if (historyState.status == HistoryStatus.failure) {
-                  return SliverFillRemaining(
-                    child: Center(
-                      child: GlassSurface(
-                        borderRadius: 24,
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              CupertinoIcons.exclamationmark_triangle,
-                              size: 40,
-                              color: CupertinoColors.systemRed,
-                            ),
-                            const SizedBox(height: 10),
-                            AppText(
-                              historyState.errorMessage ?? 'Could not load rides.',
-                              role: AppTextRole.body,
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 12),
-                            GlassSurface(
-                              borderRadius: 999,
-                              fillColor: CupertinoColors.systemBlue
-                                  .resolveFrom(context)
-                                  .withValues(alpha: isDark ? 0.55 : 0.42),
-                              interactive: true,
-                              child: CupertinoButton(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                  vertical: 12,
-                                ),
-                                borderRadius: BorderRadius.circular(999),
-                                onPressed: () =>
-                                    context.read<HistoryBloc>().add(const HistoryLoaded()),
-                                child: const Text(
-                                  'Retry',
-                                  style: TextStyle(
-                                    color: CupertinoColors.white,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }
-                if (historyState.rides.isEmpty) {
-                  return SliverFillRemaining(
-                    child: Center(
-                      child: GlassSurface(
-                        borderRadius: 24,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 28,
-                          vertical: 24,
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              CupertinoIcons.compass,
-                              size: 44,
-                              color: AppColors.secondaryLabel(context),
-                            ),
-                            const SizedBox(height: 12),
-                            const AppText('No Rides Yet', role: AppTextRole.emptyTitle),
-                            const SizedBox(height: 4),
-                            const AppText(
-                              'Start your first ride in the Ride tab.',
-                              role: AppTextRole.body,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }
-
-                return BlocSelector<RideBloc, RideState, bool>(
-                  selector: (state) => state.isMetric,
-                  builder: (context, isMetric) {
-                    return SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
-                      sliver: SliverList.separated(
-                        itemCount: historyState.rides.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final ride = historyState.rides[index];
-                          final dist = RideUnits.distanceValue(
-                            ride.distanceMeters,
-                            isMetric: isMetric,
-                          );
-                          final distUnit = RideUnits.distanceUnit(isMetric: isMetric);
-                          final dur = RideUnits.formatDuration(
-                            Duration(milliseconds: ride.durationMs),
-                          );
-                          final avg = RideUnits.speedValue(
-                            ride.avgSpeedMps,
-                            isMetric: isMetric,
-                          );
-                          final spdUnit = RideUnits.speedUnit(isMetric: isMetric);
-                          final dateLabel = _formatDate(ride.startedAtMs);
-
-                          return Semantics(
-                            button: true,
-                            label: '${ride.activityType.label} on $dateLabel, $dist $distUnit, $dur, average $avg $spdUnit',
-                            excludeSemantics: true,
-                            child: GestureDetector(
-                              onTap: () {
-                                Navigator.of(context).push(
-                                  GlassPageRoute(
-                                    builder: (_) => RideDetailScreen(ride: ride),
-                                  ),
-                                );
-                              },
-                              child: GlassSurface(
-                                borderRadius: 20,
-                                interactive: true,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 14,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 38,
-                                      height: 38,
-                                      decoration: BoxDecoration(
-                                        color: CupertinoColors.systemBlue.withValues(alpha: 0.16),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Icon(
-                                        ride.activityType == ActivityType.cycling
-                                            ? CupertinoIcons.location_north_fill
-                                            : CupertinoIcons.person_alt,
-                                        size: 18,
-                                        color: CupertinoColors.systemBlue,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          AppText(dateLabel, role: AppTextRole.listTitle),
-                                          const SizedBox(height: 3),
-                                          AppText(
-                                            '$dist $distUnit  •  $dur  •  $avg $spdUnit',
-                                            role: AppTextRole.caption,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const CupertinoListTileChevron(),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
+    return SliverFillRemaining(
+      hasScrollBody: false,
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 48, color: iconColor ?? AppColors.secondaryLabel(context)),
+            const SizedBox(height: 14),
+            AppText(title, role: AppTextRole.emptyTitle),
+            const SizedBox(height: 4),
+            AppText(body, role: AppTextRole.body, textAlign: TextAlign.center),
+            if (action != null) ...[const SizedBox(height: 20), action!],
           ],
         ),
       ),

@@ -7,9 +7,12 @@ import '../bloc/ride/ride_bloc.dart';
 import '../bloc/ride/ride_event.dart';
 import '../bloc/ride/ride_state.dart';
 import '../theme/app_colors.dart';
-import '../widgets/glass_list_row.dart';
-import '../widgets/glass_section_header.dart';
-import '../widgets/glass_surface.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_card.dart';
+import '../widgets/app_list_row.dart';
+import '../widgets/app_section_header.dart';
+import '../widgets/app_segment.dart';
+import '../widgets/screen_header.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -109,6 +112,33 @@ class _SettingsScreenState extends State<SettingsScreen>
     await _refreshStatuses();
   }
 
+  /// Flips a voice setting. Turning one on speaks a short sample, so the
+  /// rider hears the volume and learns right away if the phone can't speak.
+  Future<void> _handleVoiceToggle(bool on, RideEvent toggle, String sample) async {
+    HapticFeedback.selectionClick();
+    final bloc = context.read<RideBloc>();
+    final repo = context.read<RideRepository>();
+    bloc.add(toggle);
+    if (!on || await repo.speak(sample) || !mounted) return;
+    bloc.add(toggle);
+    await showCupertinoDialog<void>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('Voice Unavailable'),
+        content: const Text(
+          'This phone has no working text-to-speech engine. Install or turn one '
+          'on in Android settings, then try again.',
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _handleWeightTap(double currentKg, bool isMetric) async {
     HapticFeedback.selectionClick();
     final displayed =
@@ -158,129 +188,43 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final navGlassColor = AppColors.navGlass(context);
-
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.transparent,
-      child: GlassAmbientBackground(
-        child: CustomScrollView(
-          slivers: [
-            CupertinoSliverNavigationBar(
-              backgroundColor: navGlassColor,
-              border: null,
-              largeTitle: const Text('Settings'),
-              trailing: Semantics(
-                label: 'Refresh permissions',
-                button: true,
-                child: GlassSurface(
-                  borderRadius: 999,
-                  interactive: true,
-                  child: CupertinoButton(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(34, 34),
-                    onPressed: _refreshStatuses,
-                    child: const Icon(CupertinoIcons.refresh, size: 17),
-                  ),
-                ),
+      child: Column(
+        children: [
+          ScreenHeader(
+            title: 'Settings',
+            actions: [
+              AppIconButton(
+                icon: CupertinoIcons.refresh,
+                semanticLabel: 'Refresh permissions',
+                onPressed: _refreshStatuses,
               ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  GlassSectionHeader(title: 'PERMISSIONS'),
+            ],
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const AppSectionHeader(title: 'Ride options'),
                   const SizedBox(height: 8),
-                  GlassSurface(
-                    borderRadius: 22,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                    child: Column(
-                      children: [
-                        _permissionRow(
-                          context,
-                          icon: CupertinoIcons.location_fill,
-                          iconColor: CupertinoColors.systemBlue,
-                          title: 'Location Access',
-                          subtitle: 'Required for GPS speed & route tracking',
-                          granted: _locationGranted,
-                          loading: _loading,
-                          grantedText: 'Granted',
-                          deniedText: 'Required',
-                          onTap: _handleLocationTap,
-                          showDivider: true,
-                        ),
-                        _permissionRow(
-                          context,
-                          icon: CupertinoIcons.bell_fill,
-                          iconColor: CupertinoColors.systemOrange,
-                          title: 'Notifications',
-                          subtitle: 'Live ride status & background service',
-                          granted: _notificationsGranted,
-                          loading: _loading,
-                          grantedText: 'Allowed',
-                          deniedText: 'Off',
-                          onTap: _handleNotificationTap,
-                          showDivider: true,
-                        ),
-                        // Android 16+ only: the ride as a status-bar chip,
-                        // Samsung Now Bar, OnePlus Live Alerts and similar.
-                        if (_liveUpdates != LiveUpdatesStatus.unsupported)
-                          _permissionRow(
-                            context,
-                            icon: CupertinoIcons.capsule_fill,
-                            iconColor: CupertinoColors.systemPink,
-                            title: 'Live Updates',
-                            subtitle: 'Ride speed in the status bar while you ride',
-                            granted: _liveUpdates == LiveUpdatesStatus.allowed,
-                            loading: _loading,
-                            grantedText: 'On',
-                            deniedText: 'Off',
-                            onTap: _handleLiveUpdatesTap,
-                            showDivider: true,
-                          ),
-                        _permissionRow(
-                          context,
-                          icon: CupertinoIcons.antenna_radiowaves_left_right,
-                          iconColor: CupertinoColors.systemGreen,
-                          title: 'Device GPS',
-                          subtitle: 'Android Location Services',
-                          granted: _gpsEnabled,
-                          loading: _loading,
-                          grantedText: 'Enabled',
-                          deniedText: 'Off',
-                          onTap: _handleGpsTap,
-                          showDivider: true,
-                        ),
-                        GlassListRow(
-                          icon: CupertinoIcons.slider_horizontal_3,
-                          iconColor: CupertinoColors.systemIndigo,
-                          title: 'Open Android App Settings',
-                          trailing: const CupertinoListTileChevron(),
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            context.read<RideRepository>().openAppSettings();
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  GlassSectionHeader(title: 'RIDE OPTIONS'),
-                  const SizedBox(height: 8),
-                  GlassSurface(
-                    borderRadius: 22,
+                  AppCard(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     child: Column(
                       children: [
                         BlocSelector<RideBloc, RideState, bool>(
                           selector: (state) => state.isMetric,
-                          builder: (context, isMetric) => GlassListRow(
+                          builder: (context, isMetric) => AppListRow(
                             icon: CupertinoIcons.speedometer,
-                            iconColor: CupertinoColors.systemBlue,
-                            title: 'Use Metric Units (km, km/h)',
+                            title: 'Units',
                             wrapSemantics: false,
-                            trailing: CupertinoSwitch(
-                              value: isMetric,
-                              onChanged: (_) {
+                            trailing: AppSegmentedControl<bool>(
+                              semanticsLabel: 'Distance and speed units',
+                              values: const [true, false],
+                              selected: isMetric,
+                              labelOf: (metric) => metric ? 'km' : 'mi',
+                              onSelect: (_) {
                                 HapticFeedback.selectionClick();
                                 context.read<RideBloc>().add(const RideUnitsToggled());
                               },
@@ -290,12 +234,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                         ),
                         BlocSelector<RideBloc, RideState, bool>(
                           selector: (state) => state.isFullScreen,
-                          builder: (context, isFullScreen) => GlassListRow(
+                          builder: (context, isFullScreen) => AppListRow(
                             icon: CupertinoIcons.fullscreen,
-                            iconColor: CupertinoColors.systemTeal,
                             title: 'Full-Screen GPS Mode',
                             wrapSemantics: false,
-                            trailing: CupertinoSwitch(
+                            trailing: _AppSwitch(
                               value: isFullScreen,
                               onChanged: (_) {
                                 HapticFeedback.selectionClick();
@@ -307,13 +250,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                         ),
                         BlocSelector<RideBloc, RideState, bool>(
                           selector: (state) => state.autoPauseEnabled,
-                          builder: (context, autoPause) => GlassListRow(
+                          builder: (context, autoPause) => AppListRow(
                             icon: CupertinoIcons.pause_circle,
-                            iconColor: CupertinoColors.systemOrange,
                             title: 'Auto-Pause',
                             subtitle: 'Pause when you stop, resume when you move',
                             wrapSemantics: false,
-                            trailing: CupertinoSwitch(
+                            trailing: _AppSwitch(
                               value: autoPause,
                               onChanged: (_) {
                                 HapticFeedback.selectionClick();
@@ -330,9 +272,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                             final displayValue = isMetric
                                 ? '${weightKg.round()} kg'
                                 : '${(weightKg * 2.20462).round()} lb';
-                            return GlassListRow(
+                            return AppListRow(
                               icon: CupertinoIcons.person_crop_circle,
-                              iconColor: CupertinoColors.systemPurple,
                               title: 'Weight',
                               semanticLabel: 'Weight, $displayValue',
                               trailing: _actionTrailing(context, displayValue),
@@ -344,10 +285,124 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   ),
                   const SizedBox(height: 20),
-                  GlassSectionHeader(title: 'DATA & BACKUP'),
+                  const AppSectionHeader(title: 'Voice'),
                   const SizedBox(height: 8),
-                  GlassSurface(
-                    borderRadius: 22,
+                  AppCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: Column(
+                      children: [
+                        BlocSelector<RideBloc, RideState, ({bool on, bool isMetric})>(
+                          selector: (state) => (on: state.announceDistance, isMetric: state.isMetric),
+                          builder: (context, data) => AppListRow(
+                            icon: CupertinoIcons.speaker_2_fill,
+                            title: data.isMetric ? 'Announce Kilometers' : 'Announce Miles',
+                            subtitle: 'Distance, time and average speed',
+                            wrapSemantics: false,
+                            trailing: _AppSwitch(
+                              value: data.on,
+                              onChanged: (on) => _handleVoiceToggle(
+                                on,
+                                const RideAnnounceDistanceToggled(),
+                                'Distance announcements on.',
+                              ),
+                            ),
+                            showDivider: true,
+                          ),
+                        ),
+                        BlocSelector<RideBloc, RideState, bool>(
+                          selector: (state) => state.announceEvents,
+                          builder: (context, on) => AppListRow(
+                            icon: CupertinoIcons.flag_fill,
+                            title: 'Announce Ride Events',
+                            subtitle: 'Start, pause, resume and finish',
+                            wrapSemantics: false,
+                            trailing: _AppSwitch(
+                              value: on,
+                              onChanged: (on) => _handleVoiceToggle(
+                                on,
+                                const RideAnnounceEventsToggled(),
+                                'Ride event announcements on.',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const AppSectionHeader(title: 'Permissions'),
+                  const SizedBox(height: 8),
+                  AppCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: Column(
+                      children: [
+                        _permissionRow(
+                          context,
+                          icon: CupertinoIcons.location_fill,
+                          title: 'Location Access',
+                          subtitle: 'Required for GPS speed & route tracking',
+                          granted: _locationGranted,
+                          loading: _loading,
+                          grantedText: 'Granted',
+                          deniedText: 'Required',
+                          onTap: _handleLocationTap,
+                          showDivider: true,
+                        ),
+                        _permissionRow(
+                          context,
+                          icon: CupertinoIcons.bell_fill,
+                          title: 'Notifications',
+                          subtitle: 'Live ride status & background service',
+                          granted: _notificationsGranted,
+                          loading: _loading,
+                          grantedText: 'Allowed',
+                          deniedText: 'Off',
+                          onTap: _handleNotificationTap,
+                          showDivider: true,
+                        ),
+                        // Android 16+ only: the ride as a status-bar chip,
+                        // Samsung Now Bar, OnePlus Live Alerts and similar.
+                        if (_liveUpdates != LiveUpdatesStatus.unsupported)
+                          _permissionRow(
+                            context,
+                            icon: CupertinoIcons.capsule_fill,
+                            title: 'Live Updates',
+                            subtitle: 'Ride speed in the status bar while you ride',
+                            granted: _liveUpdates == LiveUpdatesStatus.allowed,
+                            loading: _loading,
+                            grantedText: 'On',
+                            deniedText: 'Off',
+                            onTap: _handleLiveUpdatesTap,
+                            showDivider: true,
+                          ),
+                        _permissionRow(
+                          context,
+                          icon: CupertinoIcons.antenna_radiowaves_left_right,
+                          title: 'Device GPS',
+                          subtitle: 'Android Location Services',
+                          granted: _gpsEnabled,
+                          loading: _loading,
+                          grantedText: 'Enabled',
+                          deniedText: 'Off',
+                          onTap: _handleGpsTap,
+                          showDivider: true,
+                        ),
+                        AppListRow(
+                          icon: CupertinoIcons.slider_horizontal_3,
+                          title: 'Open Android App Settings',
+                          trailing: const CupertinoListTileChevron(),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            context.read<RideRepository>().openAppSettings();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const AppSectionHeader(title: 'Data & backup'),
+                  const SizedBox(height: 8),
+                  AppCard(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     child: Column(
                       children: [
@@ -357,9 +412,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                           'This device only',
                           showDivider: true,
                         ),
-                        GlassListRow(
+                        AppListRow(
                           icon: CupertinoIcons.cloud_upload,
-                          iconColor: CupertinoColors.systemBlue,
                           title: 'Back Up Rides',
                           subtitle:
                               'Rides live only on this phone. Enable Android Backup, or '
@@ -374,10 +428,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   ),
                   const SizedBox(height: 20),
-                  GlassSectionHeader(title: 'ABOUT'),
+                  const AppSectionHeader(title: 'About'),
                   const SizedBox(height: 8),
-                  GlassSurface(
-                    borderRadius: 22,
+                  AppCard(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     child: Column(
                       children: [
@@ -386,23 +439,40 @@ class _SettingsScreenState extends State<SettingsScreen>
                       ],
                     ),
                   ),
-                ]),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
+/// A switch that is lime when on, with a dark thumb so it reads clearly.
+class _AppSwitch extends StatelessWidget {
+  const _AppSwitch({required this.value, required this.onChanged});
 
-/// A tappable permission row using the shared [GlassListRow]: an icon
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoSwitch(
+      value: value,
+      activeTrackColor: AppColors.accent(context),
+      thumbColor: AppColors.onAccent,
+      inactiveThumbColor: CupertinoColors.white,
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// A tappable permission row using the shared [AppListRow]: an icon
 /// badge, title/subtitle, and a colored granted/denied status pill.
 Widget _permissionRow(
   BuildContext context, {
   required IconData icon,
-  required Color iconColor,
   required String title,
   required String subtitle,
   required bool granted,
@@ -412,15 +482,11 @@ Widget _permissionRow(
   required VoidCallback onTap,
   bool showDivider = false,
 }) {
-  final statusColor = CupertinoDynamicColor.resolve(
-    granted ? CupertinoColors.systemGreen : CupertinoColors.systemRed,
-    context,
-  );
+  final statusColor = granted ? AppColors.success(context) : AppColors.danger(context);
   final statusText = loading ? '...' : (granted ? grantedText : deniedText);
 
-  return GlassListRow(
+  return AppListRow(
     icon: icon,
-    iconColor: iconColor,
     title: title,
     subtitle: subtitle,
     onTap: onTap,
@@ -429,21 +495,21 @@ Widget _permissionRow(
     trailing: Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: statusColor.withValues(alpha: 0.14),
+        color: AppColors.surfaceRaised(context),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         statusText,
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: statusColor),
+        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: statusColor),
       ),
     ),
   );
 }
 
-/// The trailing value + chevron used by a tappable "action" [GlassListRow]
+/// The trailing value + chevron used by a tappable "action" [AppListRow]
 /// (e.g. the Weight row): a muted value followed by a disclosure chevron.
 Widget _actionTrailing(BuildContext context, String value) {
-  final mutedColor = CupertinoColors.secondaryLabel.resolveFrom(context);
+  final mutedColor = AppColors.secondaryLabel(context);
   return Row(
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -454,10 +520,10 @@ Widget _actionTrailing(BuildContext context, String value) {
   );
 }
 
-/// A static label/value row using the shared [GlassListRow].
+/// A static label/value row using the shared [AppListRow].
 Widget _infoRow(BuildContext context, String label, String value, {bool showDivider = false}) {
-  final valueColor = CupertinoColors.secondaryLabel.resolveFrom(context);
-  return GlassListRow(
+  final valueColor = AppColors.secondaryLabel(context);
+  return AppListRow(
     title: label,
     showDivider: showDivider,
     trailing: Text(value, style: TextStyle(fontSize: 15, color: valueColor)),

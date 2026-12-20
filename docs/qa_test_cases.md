@@ -11,13 +11,13 @@ what should be on screen afterward.
 
 | ID | Title | Pre | Steps | Expected |
 |----|-------|-----|-------|----------|
-| RIDE-01 | Start a bike ride | Location permission granted, GPS on, app on Ride tab, idle | 1. Leave activity picker on "Bicycle Ride". 2. Tap **Start Ride**. | Button area switches to Pause/Finish controls; status pill reads "Recording"; distance/speed readouts begin updating as GPS fixes arrive. |
+| RIDE-01 | Start a bike ride | Location permission granted, GPS on, app on Ride tab, idle | 1. Leave activity picker on "Bicycle Ride". 2. Tap **Start Ride**. | Button area switches to Pause/Finish controls; the header title reads "Recording"; distance/speed readouts begin updating as GPS fixes arrive. |
 | RIDE-02 | Pause and resume | Ride in progress | 1. Tap **Pause**. 2. Wait a few seconds. 3. Tap **Resume**. | While paused, distance/duration stop advancing and status reads "Paused". After resuming, they continue from where they left off (no jump or reset). |
 | RIDE-03 | Finish and save | Ride in progress with at least a few GPS fixes | 1. Tap **Finish**. 2. In the "Finish Ride?" dialog, tap **Finish & Save**. | Returns to the idle Ride tab; distance/duration reset to zero for the next ride; the ride now appears at the top of History with correct distance/duration. |
 | RIDE-04 | Discard instead of saving | Ride in progress | 1. Tap **Finish**. 2. Tap **Discard**. | Returns to idle Ride tab; nothing was added to History. |
 | RIDE-05 | "Keep Riding" cancels the dialog | Ride in progress | 1. Tap **Finish**. 2. Tap **Keep Riding**. | Dialog closes; ride keeps recording exactly as before (status still "Recording", timer did not reset). |
 | RIDE-06 | GPS drift / noise is filtered | Ride in progress, stationary indoors or standing still outside | Leave the phone stationary for 30–60 seconds while "recording". | Distance barely increases (ideally stays near 0) despite small GPS jitter — no sudden multi-meter jumps from noise. |
-| RIDE-07 | Full-screen GPS cockpit | Ride in progress | Tap the full-screen toggle icon in the nav bar. | Tab bar hides, the screen shows a larger, simplified live-metrics view; tapping the toggle again restores the normal tab layout. |
+| RIDE-07 | Full-screen GPS cockpit | Ride in progress | Tap the full-screen toggle icon in the header. | Tab bar hides, the screen shows a larger, simplified live-metrics view; tapping the toggle again restores the normal tab layout. |
 
 ## 2. Ride tracking — Run/Walk
 
@@ -58,12 +58,15 @@ what should be on screen afterward.
 
 | ID | Title | Pre | Steps | Expected |
 |----|-------|-----|-------|----------|
-| SET-01 | Toggle km ↔ mi | Idle Ride tab | Tap the "mi" segment (or "km" to switch back). | All distance/speed/elevation readouts across Ride tab, History, and ride detail screens switch units immediately and consistently — no mixed units on screen. |
+| SET-01 | Toggle km ↔ mi | Settings tab | In **Ride options → Units**, tap "mi" (or "km" to switch back). | All distance/speed/elevation readouts across Ride tab, History, and ride detail screens switch units immediately and consistently — no mixed units on screen. |
 | SET-02 | Units persist across restart | Units set to miles | Force-close and reopen the app. | App reopens still showing miles, not reset to km. |
 | SET-03 | Edit rider weight | Settings tab | 1. Tap the Weight row. 2. Enter a new value (e.g. 82). 3. Tap Save. | Settings row updates to show "82 kg"; subsequent rides' calorie calculations use the new weight. |
 | SET-04 | Weight input validation | Weight edit dialog open | Enter an invalid value (empty, 0, or a huge absurd number) and tap Save. | App either rejects the input with a clear message or clamps to a sane value — it does not crash or silently store garbage. |
 | SET-05 | Location permission row | Settings tab, location permission previously denied | Open Settings. | Permission row visibly shows "denied"/"off" status with an action to grant it, matching the OS's actual permission state. |
 | SET-06 | Notification permission row | Settings tab | Open Settings. | Notification permission status/row matches the OS's actual state, with a working link to the system settings page if denied. |
+| SET-07 | Kilometer announcements | Media volume up, **Announce Kilometers** on (default) | 1. Start a ride and lock the phone. 2. Ride past 1 km (or 1 mile). | The phone says the distance, time and average speed once per km/mile; music gets quieter while it talks, then returns. |
+| SET-08 | Ride event announcements | **Announce Ride Events** on (default) | Start, pause, resume and finish a ride. | Each is spoken; finishing also reads distance, time and average speed. |
+| SET-09 | Turn announcements off | Settings tab, **Voice** section | 1. Turn one switch off. 2. Record a ride. 3. Restart the app. | Only that kind goes silent, and the switch stays off after a restart. Turning it back on plays a short sample. |
 
 ## 6. Error handling & edge cases
 
@@ -83,7 +86,7 @@ what should be on screen afterward.
 | ACC-01 | Large text scaling | OS text-size/display-scale set to maximum | Open each tab (Ride, History, Settings) and a ride detail screen. | Text enlarges without being clipped, overlapping, or causing a layout overflow error. |
 | ACC-02 | Screen reader labels | TalkBack (or similar) enabled | Swipe through the Ride tab's metrics and buttons. | Each control and metric announces a meaningful label (e.g. "Distance: 0.00 km", "Start Ride button") — not generic/unlabeled. |
 | ACC-03 | Dark mode | Device dark mode on | Open each tab and a ride detail screen. | All screens render legibly in dark theme — no unreadable dark-on-dark or light-on-light text, no leftover light-mode flash on cold start. |
-| ACC-04 | Rotation / different screen sizes | — | Test on at least one small phone and one large phone/tablet-ish device if available. | Layout adapts without clipped buttons or unreachable controls; ride-tab content remains scrollable to reach Start/Finish buttons. |
+| ACC-04 | Rotation / different screen sizes | — | Test on at least one small phone and one large phone/tablet-ish device if available. | Layout adapts without clipped buttons or unreachable controls; Start/Pause/Finish stay pinned and visible on the Ride tab without scrolling. |
 
 ## 8. Regression checklist (run before every release)
 

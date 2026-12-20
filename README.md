@@ -1,6 +1,6 @@
 # Cycle Track
 
-An Android-first ride-tracking application — bicycle rides and running/walking — built with **Flutter**, **Kotlin native platform channels**, **BLoC Clean Architecture**, **SQLite (`sqflite`)**, and an **iOS 27 Liquid Glass** UI (`cupertino_ui` + `liquid_glass_renderer`).
+An Android-first ride-tracking application — bicycle rides and running/walking — built with **Flutter**, **Kotlin native platform channels**, **BLoC Clean Architecture**, **SQLite (`sqflite`)**, and a bold, high-contrast UI (`cupertino_ui`).
 
 ## Screenshots
 
@@ -15,9 +15,10 @@ An Android-first ride-tracking application — bicycle rides and running/walking
 - **Drift-Filtered Ride Metrics:** Filters stationary GPS drift and teleport spikes while tracking live speed, average speed, moving-only average speed, max speed, distance (Haversine), active duration (excluding paused time), and elevation gain/loss.
 - **Calorie & Effort Estimate:** Estimates calories burned per activity type and classifies each stretch of the ride as low/moderate/high effort relative to the ride's own average — shown as a dedicated effort-over-time strip on both the live ride and ride detail screens.
 - **Route Trace & GPX/TCX Export:** `CustomPainter` route preview (direction-gradient colored, with revisited ground drawn thicker) on live and saved rides, smoothed by a constant-velocity Kalman filter, plus native GPX 1.1 and TCX (Garmin Training Center XML, with lap summary stats) export/sharing via Android `FileProvider`.
+- **Voice Updates:** Spoken announcements, each with its own switch in Settings (on by default): every completed kilometer/mile with time and average speed, and ride start/pause/resume/finish. Uses the phone's own text-to-speech engine and lowers music while speaking.
 - **Local Persistence:** Stores rides (including activity type), GPS track points, and `km`/`mi` unit preferences in SQLite (`sqflite`).
 - **History Stats & Streaks:** Weekly/monthly distance and time totals, plus a current/best riding-streak counter, aggregated on the fly from saved rides — no extra schema needed.
-- **Liquid Glass UI & Accessibility:** Uses `liquid_glass_renderer` with `LiquidStretch` and `GlassGlow` interactions, TalkBack `Semantics` labels/announcements, `2.0x` dynamic text scaling support, and high-contrast / reduce-motion fallbacks.
+- **Bold Sport UI & Accessibility:** Solid surfaces with an electric-lime accent in light and dark themes (`AppColors`), ride controls pinned within thumb reach, TalkBack `Semantics` labels/announcements, `2.0x` dynamic text scaling support, and card outlines in high-contrast mode.
 
 ## Project Structure
 
@@ -34,7 +35,7 @@ lib/
   presentation/
     bloc/                  # Single-state RideBloc & HistoryBloc
     screens/               # LiveRideScreen, HistoryScreen, RideDetailScreen
-    widgets/               # GlassSurface, RouteCanvas, EffortTimeline, LiveActivityPill
+    widgets/               # AppCard, AppButton, ScreenHeader, RouteCanvas, EffortTimeline, LiveActivityPill
 test/
   user_journey_test.dart   # End-to-end tests driven through the real screens, from the rider's POV
   fakes/                   # Shared FakeRideRepository test double

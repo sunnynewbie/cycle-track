@@ -10,11 +10,14 @@ import '../bloc/history/history_bloc.dart';
 import '../bloc/history/history_event.dart';
 import '../bloc/ride/ride_bloc.dart';
 import '../theme/app_colors.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_card.dart';
 import '../widgets/app_text.dart';
 import '../widgets/effort_timeline.dart';
-import '../widgets/glass_list_row.dart';
-import '../widgets/glass_surface.dart';
+import '../widgets/ride_row.dart' show formatRideDate;
 import '../widgets/route_canvas.dart';
+import '../widgets/screen_header.dart';
+import '../widgets/stat_tile.dart';
 import 'share_preview_screen.dart';
 
 class RideDetailScreen extends StatefulWidget {
@@ -92,7 +95,7 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
     if (format == 'share_card') {
       final isMetric = context.read<RideBloc>().state.isMetric;
       await Navigator.of(context).push<void>(
-        GlassPageRoute(
+        CupertinoPageRoute<void>(
           builder: (_) => SharePreviewScreen(
             ride: widget.ride,
             points: _points,
@@ -164,149 +167,129 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
     }
   }
 
-  String _formatFullDate(int ms) {
-    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
-    final h = dt.hour.toString().padLeft(2, '0');
-    final m = dt.minute.toString().padLeft(2, '0');
-    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} $h:$m';
-  }
-
   @override
   Widget build(BuildContext context) {
     final ride = widget.ride;
     final isMetric = context.select<RideBloc, bool>((bloc) => bloc.state.isMetric);
-    final navGlassColor = AppColors.navGlass(context);
+
+    final speedUnit = RideUnits.speedUnit(isMetric: isMetric);
+    final elevationUnit = RideUnits.elevationUnit(isMetric: isMetric);
+    String speed(double mps) => RideUnits.speedValue(mps, isMetric: isMetric);
+    String elevation(double m) => RideUnits.elevationValue(m, isMetric: isMetric);
+    final distance = RideUnits.distanceValue(ride.distanceMeters, isMetric: isMetric);
+    final distanceUnit = RideUnits.distanceUnit(isMetric: isMetric);
+
+    final tiles = [
+      StatTile(
+        label: 'Duration',
+        value: RideUnits.formatDuration(Duration(milliseconds: ride.durationMs)),
+      ),
+      StatTile(
+        label: 'Avg speed',
+        value: speed(ride.avgSpeedMps),
+        unit: speedUnit,
+      ),
+      StatTile(
+        label: 'Moving avg',
+        value: speed(ride.movingAvgSpeedMps),
+        unit: speedUnit,
+      ),
+      StatTile(label: 'Max speed', value: speed(ride.maxSpeedMps), unit: speedUnit),
+      StatTile(
+        label: 'Elevation gain',
+        value: elevation(ride.elevationGainMeters),
+        unit: elevationUnit,
+      ),
+      StatTile(
+        label: 'Elevation loss',
+        value: elevation(ride.elevationLossMeters),
+        unit: elevationUnit,
+      ),
+      StatTile(label: 'Calories', value: '${ride.caloriesKcal.round()}', unit: 'kcal'),
+      StatTile(label: 'GPS samples', value: '${_points.length}'),
+    ];
 
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.transparent,
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: navGlassColor,
-        border: null,
-        middle: Text(
-          widget.ride.activityType.label,
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Semantics(
-              label: 'Export ride as GPX',
-              button: true,
-              child: GlassSurface(
-                borderRadius: 999,
-                interactive: true,
-                child: CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(36, 36),
-                  onPressed: _loading ? null : _pickExportFormat,
-                  child: const Icon(CupertinoIcons.share, size: 18),
-                ),
-              ),
+      child: Column(
+        children: [
+          ScreenHeader(
+            title: ride.activityType.label,
+            subtitle: AppText(
+              formatRideDate(ride.startedAtMs),
+              role: AppTextRole.caption,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(width: 8),
-            Semantics(
-              label: 'Delete ride',
-              button: true,
-              child: GlassSurface(
-                borderRadius: 999,
-                interactive: true,
-                child: CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(36, 36),
-                  onPressed: _deleteRide,
-                  child: const Icon(
-                    CupertinoIcons.delete,
-                    color: CupertinoColors.systemRed,
-                    size: 18,
-                  ),
-                ),
+            showBack: true,
+            actions: [
+              AppIconButton(
+                icon: CupertinoIcons.share,
+                semanticLabel: 'Share or export ride',
+                onPressed: _loading ? null : _pickExportFormat,
               ),
-            ),
-          ],
-        ),
-      ),
-      child: GlassAmbientBackground(
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
-            children: [
-              _loading
-                  ? const GlassSurface(
-                      borderRadius: 22,
-                      child: SizedBox(
-                        height: 220,
-                        child: Center(child: CupertinoActivityIndicator()),
-                      ),
-                    )
-                  : RouteCanvas(
-                      points: _points,
-                      height: 220,
-                      emptyLabel: 'No GPS route recorded for this ride',
-                    ),
-              const SizedBox(height: 16),
-              GlassSurface(
-                borderRadius: 22,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Column(
-                  children: [
-                    _detailRow(context, 'Distance',
-                        '${RideUnits.distanceValue(ride.distanceMeters, isMetric: isMetric)} ${RideUnits.distanceUnit(isMetric: isMetric)}'),
-                    _detailRow(
-                      context,
-                      'Duration',
-                      RideUnits.formatDuration(Duration(milliseconds: ride.durationMs)),
-                    ),
-                    _detailRow(context, 'Average Speed',
-                        '${RideUnits.speedValue(ride.avgSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}'),
-                    _detailRow(context, 'Moving Avg Speed',
-                        '${RideUnits.speedValue(ride.movingAvgSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}'),
-                    _detailRow(context, 'Max Speed',
-                        '${RideUnits.speedValue(ride.maxSpeedMps, isMetric: isMetric)} ${RideUnits.speedUnit(isMetric: isMetric)}'),
-                    _detailRow(context, 'Elevation Gain',
-                        '${RideUnits.elevationValue(ride.elevationGainMeters, isMetric: isMetric)} ${RideUnits.elevationUnit(isMetric: isMetric)}'),
-                    _detailRow(context, 'Elevation Loss',
-                        '${RideUnits.elevationValue(ride.elevationLossMeters, isMetric: isMetric)} ${RideUnits.elevationUnit(isMetric: isMetric)}'),
-                    _detailRow(context, 'Calories', '${ride.caloriesKcal.round()} kcal',
-                        showDivider: false),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              EffortTimeline(
-                points: _points,
-                riderWeightKg: _riderWeightKg,
-                activityType: ride.activityType,
-              ),
-              const SizedBox(height: 14),
-              GlassSurface(
-                borderRadius: 22,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Column(
-                  children: [
-                    _detailRow(context, 'Started', _formatFullDate(ride.startedAtMs)),
-                    _detailRow(context, 'GPS Samples', '${_points.length}', showDivider: false),
-                  ],
-                ),
+              AppIconButton(
+                icon: CupertinoIcons.delete,
+                semanticLabel: 'Delete ride',
+                color: AppColors.danger(context),
+                onPressed: _deleteRide,
               ),
             ],
           ),
-        ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              children: [
+                Semantics(
+                  label: 'Distance: $distance $distanceUnit',
+                  excludeSemantics: true,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        AppText(distance, role: AppTextRole.weekValue),
+                        const SizedBox(width: 8),
+                        AppText(distanceUnit, role: AppTextRole.heroUnit),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _loading
+                    ? const AppCard(
+                        child: SizedBox(
+                          height: 240,
+                          child: Center(child: CupertinoActivityIndicator()),
+                        ),
+                      )
+                    : RouteCanvas(
+                        points: _points,
+                        height: 240,
+                        emptyLabel: 'No GPS route recorded for this ride',
+                      ),
+                for (var i = 0; i < tiles.length; i += 2) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: tiles[i]),
+                      const SizedBox(width: 10),
+                      Expanded(child: tiles[i + 1]),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 10),
+                EffortTimeline(
+                  points: _points,
+                  riderWeightKg: _riderWeightKg,
+                  activityType: ride.activityType,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
-}
-
-/// A label/value row using the shared [GlassListRow], styled and spoken
-/// exactly as this screen's rows always have been.
-Widget _detailRow(
-  BuildContext context,
-  String label,
-  String value, {
-  bool showDivider = true,
-}) {
-  return GlassListRow(
-    title: label,
-    semanticLabel: '$label: $value',
-    showDivider: showDivider,
-    trailing: AppText(value, role: AppTextRole.detailValue, textAlign: TextAlign.end),
-  );
 }

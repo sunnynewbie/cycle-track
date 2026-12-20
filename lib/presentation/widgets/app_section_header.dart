@@ -2,9 +2,9 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 
 import 'app_text.dart';
 
-/// A small-caps section label above a group of `GlassSurface` rows.
-class GlassSectionHeader extends StatelessWidget {
-  const GlassSectionHeader({super.key, required this.title, this.color});
+/// A section label above a group of `AppCard` rows.
+class AppSectionHeader extends StatelessWidget {
+  const AppSectionHeader({super.key, required this.title, this.color});
 
   final String title;
 
@@ -14,7 +14,7 @@ class GlassSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 6),
+      padding: const EdgeInsets.only(left: 4),
       child: AppText(title, role: AppTextRole.sectionHeader, color: color),
     );
   }

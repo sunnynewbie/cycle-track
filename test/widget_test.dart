@@ -760,14 +760,18 @@ void main() {
 
     expect(find.text('Ride'), findsWidgets);
     expect(find.text('History'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'Status: Ready\. Current speed: 0\.0 km/h')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'This week: 0\.00 km')), findsOneWidget);
 
-    await tester.tap(find.text('mi'));
+    // The main action is pinned on screen, no scrolling needed.
+    expect(find.text('Start Ride').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Start Ride'));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel(RegExp(r'Status: Ready\. Current speed: 0\.0 mph')), findsOneWidget);
-
-    await tester.scrollUntilVisible(find.text('Start Ride'), 200);
-    expect(find.text('Start Ride'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp(r'Status: Recording\. Current speed: 0\.0 km/h')),
+      findsOneWidget,
+    );
+    expect(find.text('Pause').hitTestable(), findsOneWidget);
+    expect(find.text('Finish').hitTestable(), findsOneWidget);
 
     await repo.dispose();
   });

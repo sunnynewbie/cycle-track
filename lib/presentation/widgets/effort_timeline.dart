@@ -8,7 +8,7 @@ import '../../core/utils/run_math.dart';
 import '../../domain/entities/activity_type.dart';
 import '../../domain/entities/ride.dart';
 import '../theme/app_colors.dart';
-import 'glass_surface.dart';
+import 'app_card.dart';
 
 /// Effort over the ride: a line of effort relative to the ride's typical effort
 /// (100% = average), with the Low/High zone boundaries marked, plus a
@@ -220,14 +220,14 @@ class _ZoneColors {
 
   static _ZoneColors of(BuildContext context) => AppColors.isDark(context)
       ? const _ZoneColors(
-          Color(0xFF1757AC),
-          Color(0xFF338CED),
-          Color(0xFF9DC8F7),
+          Color(0xFF5F7F0A),
+          Color(0xFF93C400),
+          Color(0xFFDDFF7A),
         )
       : const _ZoneColors(
-          Color(0xFF84B9F3),
-          Color(0xFF257DE0),
-          Color(0xFF0F4A96),
+          Color(0xFF86A82E),
+          Color(0xFF587D00),
+          Color(0xFF2F4700),
         );
 
   Color forZone(EffortZone zone) => switch (zone) {
@@ -263,8 +263,7 @@ class _EffortTimelineState extends State<EffortTimeline> {
     );
 
     if (segments.isEmpty) {
-      return GlassSurface(
-        borderRadius: 16,
+      return AppCard(
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
@@ -306,10 +305,9 @@ class _EffortTimelineState extends State<EffortTimeline> {
           'Effort compared with your typical effort over ${_formatClock(totalMs)} '
           'of riding. $summary.',
       container: true,
-      child: GlassSurface(
-        borderRadius: 16,
+      child: AppCard(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -321,8 +319,8 @@ class _EffortTimelineState extends State<EffortTimeline> {
                       'Effort',
                       style: TextStyle(
                         color: label,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -388,9 +386,7 @@ class _EffortTimelineState extends State<EffortTimeline> {
                             colors: colors,
                             gridColor: AppColors.separator(context),
                             referenceColor: secondary,
-                            surfaceColor: AppColors.isDark(context)
-                                ? const Color(0xFF191919)
-                                : const Color(0xFFFFFFFF),
+                            surfaceColor: AppColors.surface(context),
                             selected: _selected,
                             textDirection: Directionality.of(context),
                           ),
@@ -437,8 +433,7 @@ class _EffortTimelineState extends State<EffortTimeline> {
                         fraction: zoneMs[z]! / totalMs,
                         value: _formatClock(zoneMs[z]!),
                         color: colors.forZone(z),
-                        trackColor: AppColors.separator(context)
-                            .withValues(alpha: 0.18),
+                        trackColor: AppColors.surfaceRaised(context),
                       ),
                   ],
                 ),

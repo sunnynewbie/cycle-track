@@ -3,9 +3,10 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../domain/entities/ride.dart';
-import 'glass_surface.dart';
+import '../theme/app_colors.dart';
+import 'app_card.dart';
 
-/// Lightweight CustomPainter inside a Liquid Glass card for GPS route display.
+/// Lightweight CustomPainter inside a card for GPS route display.
 class RouteCanvas extends StatelessWidget {
   const RouteCanvas({
     super.key,
@@ -20,9 +21,9 @@ class RouteCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mutedText = CupertinoColors.secondaryLabel.resolveFrom(context);
-    final startColor = CupertinoColors.systemBlue.resolveFrom(context);
-    final endColor = CupertinoColors.systemPink.resolveFrom(context);
+    final mutedText = AppColors.secondaryLabel(context);
+    final startColor = AppColors.routeStart(context);
+    final endColor = AppColors.routeEnd(context);
     final revisitGrid = RouteRevisitGrid(points);
     final semanticLabel = points.length < 2
         ? emptyLabel
@@ -33,8 +34,7 @@ class RouteCanvas extends StatelessWidget {
       label: semanticLabel,
       image: true,
       excludeSemantics: true,
-      child: GlassSurface(
-        borderRadius: 22,
+      child: AppCard(
         child: SizedBox(
           height: height,
           width: double.infinity,
@@ -47,7 +47,7 @@ class RouteCanvas extends StatelessWidget {
                       const SizedBox(height: 8),
                       Text(
                         emptyLabel,
-                        style: TextStyle(color: mutedText, fontSize: 13),
+                        style: TextStyle(color: mutedText, fontSize: 14),
                       ),
                     ],
                   ),
@@ -117,12 +117,16 @@ class RoutePainter extends CustomPainter {
     required this.startColor,
     required this.endColor,
     required this.revisitGrid,
+    this.strokeScale = 1.0,
   });
 
   final List<TrackPoint> points;
   final Color startColor;
   final Color endColor;
   final RouteRevisitGrid revisitGrid;
+
+  /// Thickens the line and end dots for large canvases (the share card).
+  final double strokeScale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -140,7 +144,7 @@ class RoutePainter extends CustomPainter {
       if (p.lon > maxLon) maxLon = p.lon;
     }
 
-    const padding = 20.0;
+    final padding = 20.0 * strokeScale;
     final drawW = math.max(1.0, size.width - padding * 2);
     final drawH = math.max(1.0, size.height - padding * 2);
 
@@ -182,7 +186,7 @@ class RoutePainter extends CustomPainter {
       final segmentPaint = Paint()
         ..color = revisited ? segmentColor : segmentColor.withValues(alpha: 0.82)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = revisited ? 6.5 : 4.0
+        ..strokeWidth = (revisited ? 6.5 : 4.0) * strokeScale
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round;
 
@@ -193,15 +197,23 @@ class RoutePainter extends CustomPainter {
 
     final first = project(points.first);
     final last = project(points.last);
-    canvas.drawCircle(first, 5.5, Paint()..color = CupertinoColors.systemGreen);
-    canvas.drawCircle(last, 6.0, Paint()..color = CupertinoColors.systemRed);
+    canvas.drawCircle(first, 6.0 * strokeScale, Paint()..color = CupertinoColors.white);
+    canvas.drawCircle(
+      first,
+      6.0 * strokeScale,
+      Paint()
+        ..color = AppColors.onAccent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5 * strokeScale,
+    );
+    canvas.drawCircle(last, 6.0 * strokeScale, Paint()..color = CupertinoColors.systemRed);
     canvas.drawCircle(
       last,
-      6.0,
+      6.0 * strokeScale,
       Paint()
         ..color = CupertinoColors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0,
+        ..strokeWidth = 2.0 * strokeScale,
     );
   }
 

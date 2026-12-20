@@ -1,7 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 
 import 'data/repositories/ride_repository_impl.dart';
 import 'domain/repositories/ride_repository.dart';
@@ -15,11 +14,9 @@ import 'presentation/screens/live_ride_screen.dart';
 import 'presentation/screens/settings_screen.dart';
 import 'presentation/theme/app_colors.dart';
 import 'presentation/widgets/app_text.dart';
-import 'presentation/widgets/glass_surface.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await LiquidGlass.precache();
   runApp(CycleTrackApp(repository: RideRepositoryImpl()));
 }
 
@@ -74,53 +71,51 @@ class _CycleTrackAppState extends State<CycleTrackApp> {
           child: CupertinoApp(
             title: 'Cycle Track',
             debugShowCheckedModeBanner: false,
-            theme: const CupertinoThemeData(
-              primaryColor: CupertinoColors.systemBlue,
-            ),
-            home: BackdropGroup(
-              child: Stack(
-                children: [
-                  IndexedStack(
-                    index: _selectedTab,
-                    children: [
-                      CupertinoTabView(builder: (_) => const LiveRideScreen()),
-                      CupertinoTabView(
-                        builder: (_) => HistoryScreen(
-                          onReturnToRide: () => setState(() => _selectedTab = 0),
-                        ),
-                      ),
-                      CupertinoTabView(builder: (_) => const SettingsScreen()),
-                    ],
-                  ),
-                  BlocSelector<RideBloc, RideState, bool>(
-                    selector: (state) => state.isFullScreen,
-                    builder: (context, isFullScreen) {
-                      if (isFullScreen && _selectedTab == 0) {
-                        return const SizedBox.shrink();
-                      }
-                      final brightness = CupertinoTheme.brightnessOf(context);
-                      return Positioned(
-                        left: 24,
-                        right: 24,
-                        bottom: 16,
-                        child: SafeArea(
-                          top: false,
-                          child: LiquidGlassLayer(
-                            useBackdropGroup: true,
-                            settings: LiquidGlassSettings.ios27Regular(
-                              brightness: brightness,
-                            ),
-                            child: _FloatingGlassTabBar(
-                              selectedIndex: _selectedTab,
-                              onSelect: (index) => setState(() => _selectedTab = index),
+            theme: AppColors.theme,
+            home: BlocSelector<RideBloc, RideState, bool>(
+              selector: (state) => state.isFullScreen,
+              builder: (context, isFullScreen) {
+                final showTabBar = !(isFullScreen && _selectedTab == 0);
+                return AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: AppColors.systemOverlay(context),
+                  child: ColoredBox(
+                    color: AppColors.background(context),
+                    child: Column(
+                      children: [
+                        Expanded(
+                          // The tab bar already covers the bottom inset.
+                          child: MediaQuery.removePadding(
+                            context: context,
+                            removeBottom: showTabBar,
+                            // Keeps every screen clear of a landscape cutout.
+                            child: SafeArea(
+                              top: false,
+                              bottom: false,
+                              child: IndexedStack(
+                                index: _selectedTab,
+                                children: [
+                                  CupertinoTabView(builder: (_) => const LiveRideScreen()),
+                                  CupertinoTabView(
+                                    builder: (_) => HistoryScreen(
+                                      onReturnToRide: () => setState(() => _selectedTab = 0),
+                                    ),
+                                  ),
+                                  CupertinoTabView(builder: (_) => const SettingsScreen()),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      );
-                    },
+                        if (showTabBar)
+                          _TabBar(
+                            selectedIndex: _selectedTab,
+                            onSelect: (index) => setState(() => _selectedTab = index),
+                          ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ),
         ),
@@ -129,55 +124,50 @@ class _CycleTrackAppState extends State<CycleTrackApp> {
   }
 }
 
-class _FloatingGlassTabBar extends StatelessWidget {
-  const _FloatingGlassTabBar({
-    required this.selectedIndex,
-    required this.onSelect,
-  });
+class _TabBar extends StatelessWidget {
+  const _TabBar({required this.selectedIndex, required this.onSelect});
 
   final int selectedIndex;
   final ValueChanged<int> onSelect;
 
+  static const _tabs = [
+    (icon: CupertinoIcons.speedometer, label: 'Ride'),
+    (icon: CupertinoIcons.clock, label: 'History'),
+    (icon: CupertinoIcons.gear, label: 'Settings'),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    return GlassSurface(
-      borderRadius: 999,
-      interactive: true,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: _TabPillItem(
-              icon: CupertinoIcons.speedometer,
-              label: 'Ride',
-              selected: selectedIndex == 0,
-              onTap: () => onSelect(0),
-            ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.surface(context),
+        border: Border(top: BorderSide(color: AppColors.separator(context))),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          child: Row(
+            children: [
+              for (final (index, tab) in _tabs.indexed)
+                Expanded(
+                  child: _TabItem(
+                    icon: tab.icon,
+                    label: tab.label,
+                    selected: index == selectedIndex,
+                    onTap: () => onSelect(index),
+                  ),
+                ),
+            ],
           ),
-          Expanded(
-            child: _TabPillItem(
-              icon: CupertinoIcons.clock,
-              label: 'History',
-              selected: selectedIndex == 1,
-              onTap: () => onSelect(1),
-            ),
-          ),
-          Expanded(
-            child: _TabPillItem(
-              icon: CupertinoIcons.gear,
-              label: 'Settings',
-              selected: selectedIndex == 2,
-              onTap: () => onSelect(2),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _TabPillItem extends StatelessWidget {
-  const _TabPillItem({
+class _TabItem extends StatelessWidget {
+  const _TabItem({
     required this.icon,
     required this.label,
     required this.selected,
@@ -191,8 +181,7 @@ class _TabPillItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = AppColors.accent(context);
-    final inactiveColor = AppColors.secondaryLabel(context);
+    final inactive = AppColors.secondaryLabel(context);
 
     return Semantics(
       button: true,
@@ -200,36 +189,31 @@ class _TabPillItem extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: selected
-                ? activeColor.withValues(alpha: 0.16)
-                : CupertinoColors.transparent,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: selected ? activeColor : inactiveColor,
-                ),
-                const SizedBox(width: 6),
-                AppText(
-                  label,
-                  role: selected ? AppTextRole.tabLabelSelected : AppTextRole.tabLabel,
-                  color: selected ? activeColor : inactiveColor,
-                ),
-              ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 60,
+              height: 32,
+              decoration: BoxDecoration(
+                color: selected ? AppColors.accent(context) : const Color(0x00000000),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Icon(icon, size: 22, color: selected ? AppColors.onAccent : inactive),
             ),
-          ),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: AppText(
+                label,
+                role: selected ? AppTextRole.tabLabelSelected : AppTextRole.tabLabel,
+                color: selected ? AppColors.label(context) : inactive,
+              ),
+            ),
+          ],
         ),
       ),
     );

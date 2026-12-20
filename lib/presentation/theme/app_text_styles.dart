@@ -4,18 +4,28 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 /// color is applied separately by [AppText] from [AppColors], since the same
 /// size/weight role is reused with different colors (a status pill's accent,
 /// an error banner's red, a selected tab's accent).
-///
-/// Every value here was lifted verbatim from a size/weight pairing that
-/// previously appeared, copy-pasted, at three or more call sites across the
-/// glass widgets and screens.
 class AppTextStyles {
   const AppTextStyles._();
 
-  /// Small-caps label above a group of rows, e.g. `GlassSectionHeader`.
+  /// A tab's own title in `ScreenHeader`.
+  static const screenTitle = TextStyle(
+    fontSize: 32,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.8,
+    height: 1.15,
+  );
+
+  /// A pushed screen's title, next to the back button.
+  static const pushedScreenTitle = TextStyle(
+    fontSize: 22,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.3,
+  );
+
+  /// Label above a group of rows, e.g. `AppSectionHeader`.
   static const sectionHeader = TextStyle(
-    fontSize: 12,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 0.6,
+    fontSize: 15,
+    fontWeight: FontWeight.w700,
   );
 
   /// A plain list-row title with no leading icon.
@@ -25,16 +35,21 @@ class AppTextStyles {
   static const rowTitleEmphasis = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
 
   /// The small line under a two-line list-row title.
-  static const rowSubtitle = TextStyle(fontSize: 12, fontWeight: FontWeight.w400);
+  static const rowSubtitle = TextStyle(fontSize: 13, fontWeight: FontWeight.w400);
 
-  /// A bold list title, e.g. a History row's date line.
-  static const listTitle = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+  /// A bold list title, e.g. a History row's distance.
+  static const listTitle = TextStyle(
+    fontSize: 22,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.4,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
 
   /// Small secondary text next to a title, e.g. History row's stat line.
   static const caption = TextStyle(fontSize: 13, fontWeight: FontWeight.w500);
 
   /// A rounded status/accuracy pill's label.
-  static const pill = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
+  static const pill = TextStyle(fontSize: 14, fontWeight: FontWeight.w700);
 
   /// An empty-state's short heading (e.g. "No Rides Yet").
   static const emptyTitle = TextStyle(fontSize: 18, fontWeight: FontWeight.w600);
@@ -44,28 +59,29 @@ class AppTextStyles {
 
   /// A stat tile's big number, e.g. [StatTile]'s card-style value.
   static const statValue = TextStyle(
-    fontSize: 28,
-    fontWeight: FontWeight.w700,
+    fontSize: 34,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.8,
+    height: 1.1,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
   /// A stat tile's big number in its more compact (non-card) layout.
   static const statValueCompact = TextStyle(
-    fontSize: 20,
-    fontWeight: FontWeight.w700,
+    fontSize: 26,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.5,
+    height: 1.1,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
   /// The unit suffix next to a stat value (e.g. "km", "bpm").
   static const statUnit = TextStyle(fontSize: 14, fontWeight: FontWeight.w500);
 
-  /// A stat tile's label with no leading icon.
-  static const statLabel = TextStyle(fontSize: 12, fontWeight: FontWeight.w500);
+  /// A stat tile's label.
+  static const statLabel = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
 
-  /// A stat tile's label next to a leading icon.
-  static const statLabelWithIcon = TextStyle(fontSize: 13, fontWeight: FontWeight.w500);
-
-  /// A `GlassListRow`'s trailing value, e.g. the ride-detail screen's
+  /// A `AppListRow`'s trailing value, e.g. the ride-detail screen's
   /// label/value rows (distance, duration, average speed, ...).
   static const detailValue = TextStyle(
     fontSize: 16,
@@ -75,18 +91,28 @@ class AppTextStyles {
 
   /// The live-ride screen's hero speed number.
   static const heroValue = TextStyle(
-    fontSize: 72,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -2.0,
+    fontSize: 128,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -6.0,
+    height: 0.9,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
-  /// The unit under the hero speed number.
-  static const heroUnit = TextStyle(fontSize: 17, fontWeight: FontWeight.w600);
+  /// This week's distance on the Ride tab before a ride starts.
+  static const weekValue = TextStyle(
+    fontSize: 76,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -3.0,
+    height: 1.0,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
 
-  /// The floating tab bar's label.
-  static const tabLabel = TextStyle(fontSize: 14, fontWeight: FontWeight.w500);
+  /// The unit next to or under a hero number.
+  static const heroUnit = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
 
-  /// The floating tab bar's label when selected.
-  static const tabLabelSelected = TextStyle(fontSize: 14, fontWeight: FontWeight.w700);
+  /// The tab bar's label.
+  static const tabLabel = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
+
+  /// The tab bar's label when selected.
+  static const tabLabelSelected = TextStyle(fontSize: 12, fontWeight: FontWeight.w800);
 }

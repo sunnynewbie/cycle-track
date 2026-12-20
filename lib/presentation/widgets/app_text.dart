@@ -7,6 +7,8 @@ import '../theme/app_text_styles.dart';
 /// implicitly, via [AppText._mutedRoles], whether it defaults to
 /// [AppColors.label] or [AppColors.secondaryLabel].
 enum AppTextRole {
+  screenTitle,
+  pushedScreenTitle,
   sectionHeader,
   rowTitle,
   rowTitleEmphasis,
@@ -20,9 +22,9 @@ enum AppTextRole {
   statValueCompact,
   statUnit,
   statLabel,
-  statLabelWithIcon,
   detailValue,
   heroValue,
+  weekValue,
   heroUnit,
   tabLabel,
   tabLabelSelected,
@@ -61,13 +63,15 @@ class AppText extends StatelessWidget {
     AppTextRole.body,
     AppTextRole.statUnit,
     AppTextRole.statLabel,
-    AppTextRole.statLabelWithIcon,
-    AppTextRole.detailValue,
     AppTextRole.heroUnit,
   };
 
   static TextStyle _styleFor(AppTextRole role) {
     switch (role) {
+      case AppTextRole.screenTitle:
+        return AppTextStyles.screenTitle;
+      case AppTextRole.pushedScreenTitle:
+        return AppTextStyles.pushedScreenTitle;
       case AppTextRole.sectionHeader:
         return AppTextStyles.sectionHeader;
       case AppTextRole.rowTitle:
@@ -94,12 +98,12 @@ class AppText extends StatelessWidget {
         return AppTextStyles.statUnit;
       case AppTextRole.statLabel:
         return AppTextStyles.statLabel;
-      case AppTextRole.statLabelWithIcon:
-        return AppTextStyles.statLabelWithIcon;
       case AppTextRole.detailValue:
         return AppTextStyles.detailValue;
       case AppTextRole.heroValue:
         return AppTextStyles.heroValue;
+      case AppTextRole.weekValue:
+        return AppTextStyles.weekValue;
       case AppTextRole.heroUnit:
         return AppTextStyles.heroUnit;
       case AppTextRole.tabLabel:
