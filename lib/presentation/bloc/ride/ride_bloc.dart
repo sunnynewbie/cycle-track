@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/utils/effort_math.dart';
 import '../../../core/utils/ride_math.dart';
 import '../../../core/utils/run_math.dart';
+import '../../../core/utils/voice_messages.dart';
 import '../../../domain/entities/activity_type.dart';
 import '../../../domain/entities/heart_rate_reading.dart';
 import '../../../domain/entities/ride.dart';
@@ -28,6 +29,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     on<RideUnitsToggled>(_onUnitsToggled);
     on<RideWeightChanged>(_onWeightChanged);
     on<RideAutoPauseToggled>(_onAutoPauseToggled);
+    on<RideAnnounceDistanceToggled>(_onAnnounceDistanceToggled);
+    on<RideAnnounceEventsToggled>(_onAnnounceEventsToggled);
     on<RideFullScreenToggled>(_onFullScreenToggled);
     on<RideErrorCleared>(_onErrorCleared);
     on<RideOpenSettingsRequested>(_onOpenSettingsRequested);
@@ -134,6 +137,13 @@ class RideBloc extends Bloc<RideEvent, RideState> {
     } catch (_) {
       // Keep auto-pause on (the default) if settings read fails.
     }
+    try {
+      final distance = await _repository.getAnnounceDistance();
+      final events = await _repository.getAnnounceEvents();
+      emit(state.copyWith(announceDistance: distance, announceEvents: events));
+    } catch (_) {
+      // Keep announcements on (the default) if settings read fails.
+    }
   }
 
   void _onActivityTypeChanged(
@@ -195,6 +205,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         isSensorConnected: state.isSensorConnected,
         activityType: state.activityType,
         autoPauseEnabled: state.autoPauseEnabled,
+        announceDistance: state.announceDistance,
+        announceEvents: state.announceEvents,
         errorMessage: notificationsOff ? notificationsOffMessage : null,
       ),
     );
@@ -438,6 +450,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         isSensorConnected: state.isSensorConnected,
         activityType: state.activityType,
         autoPauseEnabled: state.autoPauseEnabled,
+        announceDistance: state.announceDistance,
+        announceEvents: state.announceEvents,
       ),
     );
   }
@@ -462,6 +476,8 @@ class RideBloc extends Bloc<RideEvent, RideState> {
         isSensorConnected: state.isSensorConnected,
         activityType: state.activityType,
         autoPauseEnabled: state.autoPauseEnabled,
+        announceDistance: state.announceDistance,
+        announceEvents: state.announceEvents,
       ),
     );
   }
@@ -506,6 +522,86 @@ class RideBloc extends Bloc<RideEvent, RideState> {
       // Keep the in-memory setting even if persistence fails.
     }
   }
+
+  Future<void> _onAnnounceDistanceToggled(
+    RideAnnounceDistanceToggled event,
+    Emitter<RideState> emit,
+  ) async {
+    final enabled = !state.announceDistance;
+    emit(state.copyWith(announceDistance: enabled));
+    await _repository.setAnnounceDistance(enabled);
+  }
+
+  Future<void> _onAnnounceEventsToggled(
+    RideAnnounceEventsToggled event,
+    Emitter<RideState> emit,
+  ) async {
+    final enabled = !state.announceEvents;
+    emit(state.copyWith(announceEvents: enabled));
+    await _repository.setAnnounceEvents(enabled);
+  }
+
+  /// Every state change passes through here, so announcements cover all the
+  /// ways a ride can start, pause or end without each handler knowing.
+  @override
+  void onChange(Change<RideState> change) {
+    super.onChange(change);
+    final prev = change.currentState;
+    final next = change.nextState;
+    if (next.announceEvents && prev.status != next.status) {
+      _speak(_statusAnnouncement(prev, next));
+    }
+    if (next.announceDistance &&
+        next.status == RideStatus.recording &&
+        next.distanceMeters > prev.distanceMeters) {
+      // Both counts use the current unit, so switching km/mi mid-ride never
+      // counts as progress.
+      final units = wholeUnits(next.distanceMeters, isMetric: next.isMetric);
+      if (units > wholeUnits(prev.distanceMeters, isMetric: next.isMetric)) {
+        _speak(
+          distanceAnnouncement(
+            units: units,
+            elapsed: next.elapsedDuration,
+            avgSpeedMps: next.avgSpeedMps,
+            isMetric: next.isMetric,
+          ),
+        );
+      }
+    }
+  }
+
+  String _statusAnnouncement(RideState prev, RideState next) {
+    final type = next.activityType;
+    switch (next.status) {
+      case RideStatus.recording:
+        return momentAnnouncement(
+          prev.status == RideStatus.idle ? RideMoment.started : RideMoment.resumed,
+          type,
+        );
+      case RideStatus.paused:
+        return momentAnnouncement(
+          next.isAutoPaused ? RideMoment.autoPaused : RideMoment.paused,
+          type,
+        );
+      case RideStatus.idle:
+        final ride = next.lastSavedRide;
+        if (ride == null) {
+          return momentAnnouncement(
+            next.errorMessage == null ? RideMoment.discarded : RideMoment.saveFailed,
+            type,
+          );
+        }
+        return finishedAnnouncement(
+          type: type,
+          distanceMeters: ride.distanceMeters,
+          duration: Duration(milliseconds: ride.durationMs),
+          avgSpeedMps: ride.avgSpeedMps,
+          isMetric: next.isMetric,
+        );
+    }
+  }
+
+  void _speak(String text) => unawaited(_repository.speak(text));
 
   void _onFullScreenToggled(
     RideFullScreenToggled event,

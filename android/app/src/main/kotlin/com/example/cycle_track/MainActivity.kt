@@ -43,6 +43,7 @@ class MainActivity : FlutterActivity() {
     private var pendingPermissionCheck: (() -> Boolean)? = null
     private var pendingBlePermissionResult: MethodChannel.Result? = null
     private val bleHeartRateManager by lazy { BleHeartRateManager(applicationContext) }
+    private val voiceAnnouncer by lazy { VoiceAnnouncer(applicationContext) }
     private var bleScanEventSink: EventChannel.EventSink? = null
     private var bleReadingEventSink: EventChannel.EventSink? = null
 
@@ -123,6 +124,10 @@ class MainActivity : FlutterActivity() {
                         } catch (_: Throwable) {
                             result.success(false)
                         }
+                    }
+                    "speak" -> {
+                        val text = call.argument<String>("text").orEmpty()
+                        voiceAnnouncer.speak(text) { spoken -> result.success(spoken) }
                     }
                     "shareGpx" -> {
                         val fileName = call.argument<String>("fileName") ?: "ride.gpx"
@@ -310,6 +315,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        voiceAnnouncer.shutdown()
         bleHeartRateManager.stopScan()
         bleHeartRateManager.disconnect()
         super.onDestroy()
